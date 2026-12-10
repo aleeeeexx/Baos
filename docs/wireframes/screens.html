@@ -1,0 +1,212 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Noto Sans CJK SC",sans-serif;background:#fff;color:#222;padding:30px;width:1880px}
+h1{font-size:40px;margin-bottom:8px}
+.sub{font-size:20px;color:#666;margin-bottom:30px}
+.grid{display:grid;grid-template-columns:repeat(4,440px);gap:30px}
+.cell{width:440px}
+.cap{font-size:24px;font-weight:bold;margin-bottom:10px}
+.cap span{font-weight:normal;color:#777;font-size:18px}
+.p{position:relative;width:375px;height:812px;border:3px solid #222;border-radius:36px;background:#f4f4f4;overflow:hidden;margin:0 auto}
+.capsule{position:absolute;top:16px;right:16px;width:87px;height:32px;border:2px solid #999;border-radius:16px;display:flex;align-items:center;justify-content:space-around;color:#777;font-size:16px;background:#fff}
+.box{position:absolute;border:2px solid #555;background:#fff;display:flex;align-items:center;justify-content:center;text-align:center;font-size:18px;line-height:1.35}
+.ph{background:repeating-linear-gradient(45deg,#e8e8e8 0 8px,#f6f6f6 8px 16px);color:#666}
+.btn{border-radius:14px;font-weight:bold}
+.primary{background:#333;color:#fff;border-color:#333}
+.dash{border-style:dashed}
+.round{border-radius:50%}
+.note{position:absolute;font-size:14px;color:#b03030;line-height:1.3}
+.t{position:absolute;font-size:18px;text-align:center}
+.big{font-size:34px;font-weight:bold}
+.sm{font-size:15px;color:#555}
+.mask{position:absolute;inset:0;background:rgba(0,0,0,.35)}
+.bar{position:absolute;height:34px;border:2px solid #333;border-radius:17px;background:#fff}
+.zone{position:absolute;top:0;bottom:0;background:#bdbdbd}
+.ptr{position:absolute;width:6px;background:#000;top:-12px;bottom:-12px}
+.notes{margin-top:14px;font-size:17px;line-height:1.55;color:#333;padding:0 10px}
+.notes li{margin-left:20px}
+.card{border-radius:12px}
+.tag{position:absolute;background:#333;color:#fff;font-size:14px;padding:2px 8px;border-radius:8px}
+</style></head><body>
+<h1>宝的梦 · 界面线框图（低保真初稿）</h1>
+<div class="sub">依据：04-产品需求文档PRD.md 页面流程、01-游戏策划稿.md。灰色斜纹为图片占位，红字为设计说明。竖屏微信小游戏，右上角为微信胶囊按钮。</div>
+<div class="grid">
+
+<!-- 1 首页 -->
+<div class="cell"><div class="cap">1. 首页 <span>F1 / F10</span></div><div class="p">
+<div class="capsule"><span>···</span><span>◎</span></div>
+<div class="t big" style="top:90px;width:100%">宝的梦</div>
+<div class="box ph" style="left:60px;top:160px;width:255px;height:230px">主视觉<br>（原创形象占位）</div>
+<div class="box" style="left:85px;top:410px;width:205px;height:40px;border-radius:20px">今日剩余扫描：5 次</div>
+<div class="box btn primary" style="left:60px;top:470px;width:255px;height:90px;font-size:32px;border-radius:45px">扫 描</div>
+<div class="box btn" style="left:35px;top:590px;width:145px;height:110px">百宝册<br><span class="sm">12 / 30</span></div>
+<div class="box btn" style="left:195px;top:590px;width:145px;height:110px;flex-direction:column"><span style="white-space:nowrap">本周限定</span><span class="sm" style="white-space:nowrap">倒计时 3 天</span></div>
+</div>
+<ul class="notes"><li>次数为 0 时，“扫描”变成“看视频 +1 次”。</li><li>首次进入先弹隐私授权（见第 2 屏）。</li></ul></div>
+
+<!-- 2 隐私 -->
+<div class="cell"><div class="cap">2. 隐私授权 <span>F12</span></div><div class="p">
+<div class="capsule"><span>···</span><span>◎</span></div>
+<div class="mask"></div>
+<div class="box" style="left:35px;top:220px;width:305px;height:380px;border-radius:18px;flex-direction:column;padding:20px">
+<div style="font-size:24px;font-weight:bold;margin-bottom:16px">隐私保护指引</div>
+<div style="font-size:17px;text-align:left;line-height:1.7">我们会使用摄像头拍摄一张照片，用来识别你身边的环境。<br><br>照片只用于识别，识别完成后立即删除，不会长期保存。</div>
+<div style="display:flex;gap:14px;margin-top:24px">
+<div class="box btn" style="position:relative;width:120px;height:50px">不同意</div>
+<div class="box btn primary" style="position:relative;width:120px;height:50px">同意</div></div>
+</div>
+</div>
+<ul class="notes"><li>第一次用摄像头前展示，取得同意后才进入拍照。</li></ul></div>
+
+<!-- 3 扫描拍照 -->
+<div class="cell"><div class="cap">3. 扫描：拍照 <span>F2</span></div><div class="p">
+<div class="capsule"><span>···</span><span>◎</span></div>
+<div class="box ph" style="left:0;top:0;width:375px;height:812px;border:none">摄像头画面<br>（身边环境）</div>
+<div class="box dash" style="left:40px;top:140px;width:295px;height:420px;background:transparent;color:#333">取景框</div>
+<div class="t" style="top:580px;width:100%;background:rgba(255,255,255,.8);padding:6px 0">拍一张你身边的环境</div>
+<div class="box round" style="left:140px;top:650px;width:95px;height:95px;border-width:5px">快门</div>
+<div class="box btn" style="left:20px;top:670px;width:80px;height:50px">返回</div>
+</div>
+<ul class="notes"><li>点一下拍一张，不做实时逐帧识别。</li><li>拍完后压缩到长边 1024 像素再上传。</li></ul></div>
+
+<!-- 4 识别中 -->
+<div class="cell"><div class="cap">4. 识别中 <span>F2</span></div><div class="p">
+<div class="capsule"><span>···</span><span>◎</span></div>
+<div class="box ph" style="left:60px;top:180px;width:255px;height:300px">刚拍的照片</div>
+<div class="box round" style="left:150px;top:510px;width:75px;height:75px;border-style:dashed">↻</div>
+<div class="t" style="top:600px;width:100%;font-size:22px">正在识别环境…</div>
+</div>
+<ul class="notes"><li>等待动画，超时初始设计值 5 秒。</li><li>超时或网络失败：提示重试，不扣次数。</li></ul></div>
+
+<!-- 5 识别结果确认 -->
+<div class="cell"><div class="cap">5. 识别结果确认 <span>F2</span></div><div class="p">
+<div class="capsule"><span>···</span><span>◎</span></div>
+<div class="box ph" style="left:60px;top:110px;width:255px;height:280px">刚拍的照片</div>
+<div class="t big" style="top:420px;width:100%;font-size:30px">我猜你在 地铁</div>
+<div class="box btn primary" style="left:45px;top:500px;width:285px;height:75px;font-size:26px">对，就是这里</div>
+<div class="box btn" style="left:45px;top:595px;width:285px;height:70px;font-size:22px">不对，我来选</div>
+</div>
+<ul class="notes"><li>置信度低于阈值（初始 0.6）时显示这一屏。</li><li>置信度高时可以跳过确认，直接刷怪。</li></ul></div>
+
+<!-- 6 手动选场景 -->
+<div class="cell"><div class="cap">6. 手动选场景（兜底）<span>F11</span></div><div class="p">
+<div class="capsule"><span>···</span><span>◎</span></div>
+<div class="t big" style="top:100px;width:100%;font-size:30px">你现在在哪里？</div>
+<div class="box btn" style="left:40px;top:190px;width:140px;height:140px;font-size:24px">🚇<br>地铁</div>
+<div class="box btn" style="left:195px;top:190px;width:140px;height:140px;font-size:24px">💼<br>办公室</div>
+<div class="box btn" style="left:40px;top:350px;width:140px;height:140px;font-size:24px">🏠<br>居家</div>
+<div class="box btn" style="left:195px;top:350px;width:140px;height:140px;font-size:24px">🛣️<br>马路</div>
+<div class="t sm" style="top:520px;width:100%">今天还能手动选：3 次</div>
+</div>
+<ul class="notes"><li>用于：拒绝摄像头权限、置信度低后改选、照片里没有可识别环境。</li><li>每天 3 次（初始设计值）。图标仅为占位。</li></ul></div>
+
+<!-- 7 刷怪展示 -->
+<div class="cell"><div class="cap">7. 刷怪展示 <span>F3</span></div><div class="p">
+<div class="capsule"><span>···</span><span>◎</span></div>
+<div class="box" style="left:120px;top:80px;width:135px;height:40px;border-radius:20px">场景：地铁</div>
+<div class="box ph round" style="left:55px;top:160px;width:265px;height:265px">怪的原创形象</div>
+<div class="t big" style="top:450px;width:100%">颠车之狼</div>
+<div class="box" style="left:150px;top:510px;width:75px;height:40px;border-radius:8px;font-weight:bold">SSR</div>
+<div class="box btn primary" style="left:60px;top:600px;width:255px;height:85px;font-size:28px;border-radius:42px">开始捕捉</div>
+</div>
+<ul class="notes"><li>展示抽中的怪和稀有度，再进入捕捉。</li><li>捕捉道具原创设计，不用精灵球造型。</li></ul></div>
+
+<!-- 8 捕捉 -->
+<div class="cell"><div class="cap">8. 捕捉：时机判定 <span>F4</span></div><div class="p">
+<div class="capsule"><span>···</span><span>◎</span></div>
+<div class="box ph round" style="left:75px;top:100px;width:225px;height:225px">怪的形象</div>
+<div class="t big" style="top:345px;width:100%;font-size:28px">颠车之狼 <span style="font-size:20px">SSR</span></div>
+<div class="bar" style="left:30px;top:450px;width:315px">
+  <div class="zone" style="left:44%;width:12%"></div>
+</div>
+<div class="ptr" style="left:150px;top:440px;height:58px"></div>
+<div class="t" style="top:520px;width:100%;font-size:22px">点击屏幕，让指针停住</div>
+<div class="note" style="left:30px;top:570px;width:315px">灰色区域 = 成功区域。占比按稀有度：N 50% / R 35% / SR 22% / SSR 12%（图中为 SSR 示意）</div>
+</div>
+<ul class="notes"><li>指针在横条上来回移动，停在成功区域内即抓到。</li><li>单手可玩，3–5 秒完成。</li></ul></div>
+
+<!-- 9 结算成功 -->
+<div class="cell"><div class="cap">9. 结算：获得一张卡 <span>F5</span></div><div class="p">
+<div class="capsule"><span>···</span><span>◎</span></div>
+<div class="t big" style="top:70px;width:100%;font-size:30px">抓到了！</div>
+<div class="box card" style="left:70px;top:140px;width:235px;height:340px;border-width:5px;flex-direction:column">
+ <div class="tag" style="top:10px;right:10px">NEW</div>
+ <div style="position:absolute;top:12px;left:14px;font-size:16px">No.001</div>
+ <div class="box ph" style="position:relative;width:190px;height:220px;margin-top:10px">卡面形象</div>
+ <div style="font-size:24px;font-weight:bold;margin-top:10px">颠车之狼</div>
+ <div style="font-size:16px">SSR · 地铁系列</div>
+</div>
+<div class="box btn primary" style="left:30px;top:520px;width:315px;height:70px;font-size:26px">晒卡</div>
+<div class="box btn" style="left:30px;top:610px;width:150px;height:60px">再扫一次</div>
+<div class="box btn" style="left:195px;top:610px;width:150px;height:60px">去百宝册</div>
+</div>
+<ul class="notes"><li>成功后播放翻卡动画，显示卡片正面。</li><li>首次获得标“NEW”，重复获得显示“重复 ×N”。</li></ul></div>
+
+<!-- 10 逃走 -->
+<div class="cell"><div class="cap">10. 捕捉失败：逃走 <span>F5</span></div><div class="p">
+<div class="capsule"><span>···</span><span>◎</span></div>
+<div class="box ph round dash" style="left:90px;top:150px;width:195px;height:195px">怪跑走的样子</div>
+<div class="t big" style="top:380px;width:100%">它跑掉了</div>
+<div class="box btn primary" style="left:45px;top:480px;width:285px;height:80px;font-size:24px;flex-direction:column">再试一次<br><span style="font-size:15px;font-weight:normal">今天免费 1 次，之后看视频</span></div>
+<div class="box btn" style="left:45px;top:585px;width:285px;height:65px;font-size:22px">返回</div>
+</div>
+<ul class="notes"><li>“再试一次”每天 1 次免费，之后看激励视频，每天上限 3 次。</li></ul></div>
+
+<!-- 11 百宝册 -->
+<div class="cell"><div class="cap">11. 百宝册 <span>F7</span></div><div class="p">
+<div class="capsule"><span>···</span><span>◎</span></div>
+<div class="t big" style="top:60px;width:100%;font-size:30px">百宝册</div>
+<div class="t" style="top:110px;width:100%">总进度 12 / 30</div>
+<div style="position:absolute;top:150px;left:10px;width:355px;display:flex;gap:5px;font-size:15px">
+<div class="box" style="position:relative;flex:1;height:40px;background:#333;color:#fff">地铁</div>
+<div class="box" style="position:relative;flex:1;height:40px">办公室</div>
+<div class="box" style="position:relative;flex:1;height:40px">居家</div>
+<div class="box" style="position:relative;flex:1;height:40px">马路</div>
+<div class="box" style="position:relative;flex:1.4;height:40px;white-space:nowrap">每周限定</div></div>
+<div class="t sm" style="top:200px;width:100%">地铁系列 2 / 3</div>
+<div class="box card" style="left:25px;top:235px;width:150px;height:210px;border-width:4px;flex-direction:column"><div class="box ph" style="position:relative;width:120px;height:140px">形象</div><div style="font-size:16px;margin-top:6px">颠车之狼 SSR</div></div>
+<div class="box card" style="left:200px;top:235px;width:150px;height:210px;flex-direction:column"><div class="box ph" style="position:relative;width:120px;height:140px">形象</div><div style="font-size:16px;margin-top:6px">吊环猴 N</div></div>
+<div class="box card dash ph" style="left:25px;top:465px;width:150px;height:210px;flex-direction:column"><div>剪影 / 卡背</div><div style="font-size:14px;margin-top:8px">据说在地铁出没</div></div>
+<div class="box" style="left:200px;top:465px;width:150px;height:210px;border-style:dotted;color:#999">（空位）</div>
+<div class="box" style="left:0;top:740px;width:375px;height:72px;border-left:none;border-right:none;border-bottom:none" >Banner 广告位（不遮挡主要操作）</div>
+</div>
+<ul class="notes"><li>按系列分页，可左右翻页。</li><li>未获得的卡显示卡背或剪影，并提示出没场景。</li><li>集齐系列显示完成标记（奖励待定）。</li></ul></div>
+
+<!-- 12 卡片详情 -->
+<div class="cell"><div class="cap">12. 卡片详情：正反面 <span>F8</span></div><div class="p">
+<div class="capsule"><span>···</span><span>◎</span></div>
+<div class="box card" style="left:20px;top:90px;width:160px;height:250px;border-width:4px;flex-direction:column"><div style="font-size:13px;align-self:flex-start;margin-left:8px">No.001</div><div class="box ph" style="position:relative;width:130px;height:150px">形象</div><div style="font-size:17px;font-weight:bold;margin-top:6px">颠车之狼</div><div style="font-size:13px">SSR · 地铁系列</div></div>
+<div class="box card" style="left:195px;top:90px;width:160px;height:250px;flex-direction:column;padding:10px;font-size:14px;line-height:1.6">
+<div style="font-weight:bold">“早高峰的王，<br>晃到怀疑狼生。”</div>
+<div style="margin-top:10px">出没场景：地铁</div>
+<div>首次获得：<br>2026-12-10</div>
+<div>拥有数量：×2</div></div>
+<div class="t" style="top:350px;left:20px;width:160px;font-weight:bold">正面</div>
+<div class="t" style="top:350px;left:195px;width:160px;font-weight:bold">背面</div>
+<div class="t" style="top:410px;width:100%;font-size:20px">↻ 点击卡片翻转</div>
+<div class="box btn primary" style="left:60px;top:500px;width:255px;height:75px;font-size:26px">晒卡</div>
+<div class="box btn" style="left:60px;top:600px;width:255px;height:60px">返回百宝册</div>
+</div>
+<ul class="notes"><li>线框图把正反面并排画出；实际界面是一张卡点击翻转。</li><li>正面边框质感按稀有度：N 普通、R 银色、SR 金色、SSR 闪卡。</li></ul></div>
+
+</div>
+
+<div class="grid" style="margin-top:40px;grid-template-columns:repeat(4,440px)">
+<!-- 13 晒卡 -->
+<div class="cell"><div class="cap">13. 晒卡 <span>F6</span></div><div class="p">
+<div class="capsule"><span>···</span><span>◎</span></div>
+<div class="box" style="left:45px;top:80px;width:285px;height:500px;flex-direction:column;background:#fff;border-width:3px">
+ <div class="box card" style="position:relative;width:190px;height:270px;border-width:4px;margin-top:20px;flex-direction:column"><div class="box ph" style="position:relative;width:160px;height:200px">卡面</div><div style="font-size:18px;font-weight:bold;margin-top:6px">颠车之狼 SSR</div></div>
+ <div style="font-size:20px;font-weight:bold;margin-top:22px;padding:0 16px">我在地铁抓到了<br>SSR 颠车之狼！</div>
+ <div style="display:flex;align-items:center;gap:12px;margin-top:22px">
+  <div class="box" style="position:relative;width:80px;height:80px;font-size:14px">小游戏码</div>
+  <div style="font-size:16px;text-align:left">扫码来<br>宝的梦</div></div>
+</div>
+<div class="box btn primary" style="left:20px;top:610px;width:165px;height:65px">发给好友/群</div>
+<div class="box btn" style="left:195px;top:610px;width:160px;height:65px">保存到相册</div>
+<div class="note" style="left:20px;top:690px;width:335px">朋友圈：Android 可由玩家点右上角菜单分享；不支持时用“保存到相册”自己发。</div>
+</div>
+<ul class="notes"><li>任意稀有度都可以晒。</li><li>不做强制分享或分享换奖励。</li></ul></div>
+</div>
+</body></html>
