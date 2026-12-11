@@ -1,0 +1,6 @@
+game/node_modules/
+game/dist/
+.DS_Store
+*.local
+.idea/
+.vscode/
