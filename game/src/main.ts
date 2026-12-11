@@ -25,8 +25,9 @@ import { creatureSrc } from "./ui/creatureView";
 type Screen =
   | { id: "home" }
   | { id: "scan" }
-  | { id: "recognizing"; mockScene: Scene; mockRider: boolean }
+  | { id: "recognizing"; photo: Blob }
   | { id: "unknown" }
+  | { id: "error"; message: string }
   | { id: "encounter"; encounter: Encounter }
   | { id: "catch"; encounter: Encounter }
   | { id: "success"; encounter: Encounter; entry: OwnedEntry; isNew: boolean }
@@ -80,7 +81,7 @@ function renderPrivacyIfNeeded(): boolean {
     <h2>隐私说明</h2>
     <p class="muted" style="margin:10px 0 16px;line-height:1.6">
       「宝的梦」需要使用摄像头拍照，仅用于识别当前环境（地铁 / 办公室 / 家 / 马路）。
-      识别完成后不会保存照片。开发阶段可用下方模拟场景代替真实拍照。
+      识别完成后不会保存照片。照片会发送到识别服务判断环境；如果照片里有人脸，只看周围环境，不分析人脸。
     </p>
     <button class="btn" id="privacy-ok">同意并继续</button>
   </div></div>`);
@@ -110,7 +111,7 @@ function renderHome() {
       <button class="btn secondary" id="btn-album">百宝册（${progressText()}）</button>
       <button class="btn secondary" id="btn-limited">本周限定（占位）</button>
     </div>
-    <p class="muted" style="text-align:center;margin-top:8px">识别 / 广告 / 云开发均为开发占位，未接通真实密钥</p>
+    <p class="muted" style="text-align:center;margin-top:8px">真实拍照识别（本地后端 · 智谱 GLM-4.6V-FlashX）；广告 / 云开发为占位</p>
   </div>`);
   root.appendChild(node);
   node.querySelector("#btn-scan")!.addEventListener("click", () => {
@@ -136,60 +137,55 @@ function renderScan() {
   const node = el(`<div>
     <div class="topbar">
       <button class="back" id="back">← 返回</button>
-      <span class="chip">开发：模拟识别</span>
+      <span class="chip">真实识别</span>
     </div>
     <h2>扫描</h2>
-    <p class="muted">正式版会调摄像头拍一张。这里用模拟场景按钮验收主流程（不支持手动选场景进入正式玩法——下列仅为开发测试）。</p>
-    <div class="cardish" style="margin-top:12px">
-      <p style="margin-bottom:10px;font-weight:700">选择模拟场景</p>
-      <div class="mock-grid" id="mock"></div>
-      <button class="btn secondary" id="mock-rider" style="margin-top:8px">家 + 外卖员（触发铁胆机车虾）</button>
-      <button class="btn ghost" id="mock-unknown" style="margin-top:8px">模拟无法判断</button>
-    </div>
-    <div class="cardish" style="margin-top:10px">
-      <p class="muted">可选：用本机摄像头 / 相册（仍走模拟识别，不上传）</p>
-      <input type="file" accept="image/*" capture="environment" id="file" style="width:100%;margin-top:8px;color:var(--muted)" />
+    <p class="muted">拍一张身边的环境，AI 判断这是地铁、办公室、家还是马路，然后刷出对应的宝贝。AI 认定什么就是什么，不需要确认，也不能手动选场景。</p>
+    <div class="cardish scan-actions" style="margin-top:12px">
+      <div class="scan-frame" aria-hidden="true">📷</div>
+      <button class="btn" id="btn-camera">拍照</button>
+      <button class="btn secondary" id="btn-album">从相册选一张</button>
+      <input type="file" accept="image/*" capture="environment" id="file-camera" hidden />
+      <input type="file" accept="image/*" id="file-album" hidden />
+      <p class="muted" style="text-align:center">今日剩余扫描 ${remainingScans()} 次 · 照片仅用于识别，识别后不保存</p>
     </div>
   </div>`);
   root.appendChild(node);
   node.querySelector("#back")!.addEventListener("click", () => go({ id: "home" }));
-  const scenes: { scene: Scene; label: string }[] = [
-    { scene: "subway", label: "地铁" },
-    { scene: "office", label: "办公室" },
-    { scene: "home", label: "家" },
-    { scene: "street", label: "马路" },
-  ];
-  const mock = node.querySelector("#mock")!;
-  for (const s of scenes) {
-    const b = document.createElement("button");
-    b.className = "btn secondary";
-    b.textContent = s.label;
-    b.addEventListener("click", () => startRecognize(s.scene, false));
-    mock.appendChild(b);
-  }
-  node.querySelector("#mock-rider")!.addEventListener("click", () => startRecognize("home", true));
-  node.querySelector("#mock-unknown")!.addEventListener("click", () => startRecognize("unknown", false));
-  node.querySelector("#file")!.addEventListener("change", () => {
-    // 有照片也不调用真实模型；默认模拟办公室
-    startRecognize("office", false);
-  });
+  const cam = node.querySelector("#file-camera") as HTMLInputElement;
+  const alb = node.querySelector("#file-album") as HTMLInputElement;
+  node.querySelector("#btn-camera")!.addEventListener("click", () => cam.click());
+  node.querySelector("#btn-album")!.addEventListener("click", () => alb.click());
+  const onPick = (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    startRecognize(file);
+  };
+  cam.addEventListener("change", () => onPick(cam));
+  alb.addEventListener("change", () => onPick(alb));
 }
 
-function startRecognize(mockScene: Scene, mockRider: boolean) {
-  if (!consumeScan()) {
+function startRecognize(photo: Blob) {
+  if (remainingScans() <= 0) {
     alert("今日扫描次数不足");
     go({ id: "home" });
     return;
   }
-  go({ id: "recognizing", mockScene, mockRider });
+  // 识别成功（含 unknown）后才扣次数；失败 / 超时不扣
+  go({ id: "recognizing", photo });
 }
 
-async function runRecognize(mockScene: Scene, mockRider: boolean) {
-  const result = await recognizePhoto(null, {
-    mode: "mock",
-    mockScene,
-    mockRider,
-  });
+async function runRecognize(photo: Blob) {
+  const outcome = await recognizePhoto(photo);
+  // 识别完成，丢弃照片引用
+  if (screen.id !== "recognizing") return;
+  if (!outcome.ok) {
+    go({ id: "error", message: outcome.message });
+    return;
+  }
+  consumeScan();
+  const result = outcome.result;
   if (result.scene === "unknown") {
     go({ id: "unknown" });
     return;
@@ -203,16 +199,31 @@ async function runRecognize(mockScene: Scene, mockRider: boolean) {
   go({ id: "encounter", encounter });
 }
 
-function renderRecognizing(mockScene: Scene, mockRider: boolean) {
+function renderRecognizing() {
+  if (screen.id !== "recognizing") return;
+  const photo = screen.photo;
   root.innerHTML = "";
   root.appendChild(
     el(`<div class="hero">
       <div class="spinner"></div>
       <h2>识别中…</h2>
-      <p class="muted">AI 正在看这是哪（模拟）</p>
+      <p class="muted">AI 正在看这是哪</p>
     </div>`),
   );
-  void runRecognize(mockScene, mockRider);
+  void runRecognize(photo);
+}
+
+function renderError(message: string) {
+  root.innerHTML = "";
+  const node = el(`<div class="hero">
+    <h2>识别失败</h2>
+    <p class="muted" style="text-align:center;line-height:1.6">${message}，请重试。<br/>本次不扣扫描次数。</p>
+    <button class="btn" id="retry">重新拍一张</button>
+    <button class="btn secondary" id="home">回首页</button>
+  </div>`);
+  root.appendChild(node);
+  node.querySelector("#retry")!.addEventListener("click", () => go({ id: "scan" }));
+  node.querySelector("#home")!.addEventListener("click", () => go({ id: "home" }));
 }
 
 function renderUnknown() {
@@ -478,10 +489,13 @@ function render() {
       renderScan();
       break;
     case "recognizing":
-      renderRecognizing(screen.mockScene, screen.mockRider);
+      renderRecognizing();
       break;
     case "unknown":
       renderUnknown();
+      break;
+    case "error":
+      renderError(screen.message);
       break;
     case "encounter":
       renderEncounter(screen.encounter);

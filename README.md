@@ -9,7 +9,7 @@
 
 主流程已在浏览器可玩：
 
-**首页 → 扫描（模拟识别）→ 识别中 → 刷怪 → 时机判定捕捉 → 成功收录 / 逃走 → 百宝册**
+**首页 → 扫描（拍照 / 选照片，真实识别）→ 识别中 → 刷怪 → 时机判定捕捉 → 成功收录 / 逃走 → 百宝册**
 
 | 路径 | 说明 |
 | --- | --- |
@@ -27,7 +27,30 @@ npm run dev
 # 浏览器打开 http://127.0.0.1:5173/
 ```
 
-开发阶段识别默认 **mock**：扫描页用场景按钮模拟 AI 结果。没有视觉模型密钥时不会走真实识别。正式识别应在云函数调用，API Key 只放云开发环境变量。
+#### 真实拍照识别（本地）
+
+扫描已从模拟识别改为**真实拍照识别**：扫描页只有「拍照」和「从相册选一张」，没有场景按钮，也不能手动选场景。照片在浏览器里压缩到长边 1024 后发给本地后端 `POST /api/scan`，后端调用开发测试模型**智谱 GLM-4.6V-FlashX**（`glm-4.6v-flashx`，收费模型；之前试用的免费版 GLM-4.6V-Flash 经常返回 429 / 1305「访问量过大」，已弃用），校验返回结果只接受固定场景（`subway` / `office` / `home` / `street` / `unknown`），再按场景刷怪。
+
+- 后端是 Vite 开发 / 预览服务器的中间件（[`game/server/scan-api.mjs`](game/server/scan-api.mjs)），`npm run dev` 或 `npm run build && npm run preview` 都会带上它。
+- **API Key 只在后端读取**，顺序为：环境变量 `ZHIPU_API_KEY` → 仓库外文件 `ZHIPU_API_KEY_FILE`（默认 `~/.secrets/zhipu_api_key`）。不要把 Key 写进仓库或前端代码。
+
+```bash
+cd game
+npm install
+# 方式一：环境变量
+ZHIPU_API_KEY=你的智谱Key npm run dev
+# 方式二：Key 放在仓库外文件（默认 ~/.secrets/zhipu_api_key，权限建议 600）
+npm run dev
+# 浏览器打开 http://127.0.0.1:5173/
+# 检查后端是否读到 Key：curl http://127.0.0.1:5173/api/scan/health
+```
+
+- 识别结果不需要玩家确认，AI 认定什么就是什么。返回 `unknown` 时提示重新拍一张。
+- 网络失败、超时、模型繁忙 / 限流或模型输出不合法时，提示重试，**不扣扫描次数**；识别成功（包括 `unknown`）后才扣 1 次。
+- 照片只在内存中处理，识别完成后不保存；照片里有人脸时只判断周围环境，不做人脸分析。
+- 默认模型是 `glm-4.6v-flashx`。要换模型可用环境变量 `ZHIPU_MODEL`（例如 `ZHIPU_MODEL=glm-4.6v-flashx npm run dev`），另有 `ZHIPU_API_URL`、`SCAN_MODEL_TIMEOUT_MS`（默认 30000）。模型繁忙 / 限流（429）时页面提示识别服务忙、请重试，不扣次数。
+- 后端成功响应里附带 `usage`（token 用量），服务端日志 `[scan]` 也会记录场景、token 用量和耗时，便于估算费用；不记录照片和 Key。
+- 正式上线时识别应放在微信云函数里调用（正式模型已定为通义 qwen3-vl-flash），API Key 只放云开发环境变量；本地中间件只用于开发测试。
 
 ### 微信 / Cocos
 

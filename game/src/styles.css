@@ -304,3 +304,15 @@ h1, h2, h3, p { margin: 0; }
   text-align: center;
   padding: 8px 4px;
 }
+
+.scan-actions { display: flex; flex-direction: column; gap: 10px; }
+.scan-frame {
+  height: 200px;
+  border: 2px dashed #4a3f55;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 64px;
+  background: var(--panel);
+}
