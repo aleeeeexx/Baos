@@ -535,7 +535,8 @@ test("云函数：imageBase64 默认不接受；只有 SCAN_ALLOW_BASE64=1（本
   assert.equal(out.scene, undefined);
   out = await scanFn.main({ imageBase64: b64 }, {}, { env: { VL_API_KEY: "fake", SCAN_ALLOW_BASE64: "1" }, fetch: reply({ scene: "home" }) });
   assert.equal(out.statusCode, 200);
-  assert.equal(out.scene, "home");
+  assert.equal(out.environment, "家");
+  assert.equal(out.scene, undefined);
 });
 
 test("云函数客户端上传路径与云函数允许的 fileID 规则一致", async () => {

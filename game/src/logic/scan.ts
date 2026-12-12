@@ -1,5 +1,4 @@
 import type { ScanResult } from "./spawn";
-import type { Scene } from "../data/creatures";
 
 /** 本地识别后端地址（Vite 开发 / 预览服务器的中间件）。正式版改为调用微信云函数。 */
 export const SCAN_ENDPOINT = "/api/scan";
@@ -7,7 +6,7 @@ export const SCAN_ENDPOINT = "/api/scan";
 /** 客户端等待上限。PRD 初始设计值 5 秒，但免费测试模型实际常超过 5 秒，本地先放宽到 35 秒。 */
 export const SCAN_TIMEOUT_MS = 35000;
 
-const SCENES: Scene[] = ["subway", "office", "home", "street", "unknown"];
+const LEGACY_SCENES = ["subway", "office", "home", "street", "unknown"] as const;
 const MAX_EDGE = 1024;
 
 export type RecognizeOutcome =
@@ -41,12 +40,37 @@ export async function compressPhoto(file: Blob): Promise<Blob> {
 function validResult(data: unknown): ScanResult | null {
   if (!data || typeof data !== "object") return null;
   const d = data as Record<string, unknown>;
-  if (typeof d.scene !== "string" || !SCENES.includes(d.scene as Scene)) return null;
-  return {
-    scene: d.scene as Scene,
-    confidence: typeof d.confidence === "number" ? d.confidence : 0,
-    objects: Array.isArray(d.objects) ? d.objects.filter((o): o is string => typeof o === "string") : [],
-  };
+  const confidence = typeof d.confidence === "number" ? d.confidence : 0;
+  const objects = Array.isArray(d.objects)
+    ? d.objects.filter((o): o is string => typeof o === "string")
+    : [];
+  if (typeof d.environment === "string" && d.environment.trim()) {
+    let environment = d.environment.trim();
+    if (environment.toLowerCase() === "unknown") environment = "无法判断";
+    const tags = Array.isArray(d.tags)
+      ? d.tags.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => t.trim())
+      : [];
+    return { environment, tags, confidence, objects };
+  }
+  if (typeof d.scene === "string" && (LEGACY_SCENES as readonly string[]).includes(d.scene)) {
+    const scene = d.scene;
+    const envMap: Record<string, string> = {
+      subway: "地铁",
+      office: "办公室",
+      home: "家",
+      street: "马路",
+      unknown: "无法判断",
+    };
+    const env = envMap[scene]!;
+    return {
+      environment: env,
+      tags: scene === "unknown" ? [] : [env],
+      confidence,
+      objects,
+      scene,
+    };
+  }
+  return null;
 }
 
 /**

@@ -413,7 +413,7 @@ try {
   s = await state();
   check("点屏幕停在目标区 → 收录成功", s.screen === "success", { hitInfo, screen: s.screen });
   const caught = s.encounter;
-  check("收录后写入百宝册", !!s.album[caught.id] && s.album[caught.id].count === 1 && s.album[caught.id].firstCaughtScene === "subway", s.album);
+  check("收录后写入百宝册", !!s.album[caught.id] && s.album[caught.id].count === 1 && s.album[caught.id].firstCaughtScene === "地铁", s.album);
   check("首次收录显示 NEW", s.isNew === true);
   check("收录成功页有晒一下、再扫一次、去百宝册、回首页", ["share", "again", "album", "home"].every((id) => s.buttons.some((b) => b.id === id)), s.buttons.map((b) => b.label));
   await shot("08-success");

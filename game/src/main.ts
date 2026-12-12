@@ -1,15 +1,14 @@
 import {
   CREATURES,
-  SCENE_LABEL,
   SERIES_ORDER,
   getCreature,
   creaturesBySeries,
   type Creature,
-  type Scene,
   type Series,
 } from "./data/creatures";
+import { sceneDisplayLabel } from "./data/attributes";
 import { recognizePhoto } from "./logic/scan";
-import { spawnCreature, catchZoneRatio, type Encounter } from "./logic/spawn";
+import { spawnCreature, catchZoneRatio, isUnknownScan, type Encounter } from "./logic/spawn";
 import {
   remainingScans,
   consumeScan,
@@ -186,7 +185,7 @@ async function runRecognize(photo: Blob) {
   }
   consumeScan();
   const result = outcome.result;
-  if (result.scene === "unknown") {
+  if (isUnknownScan(result)) {
     go({ id: "unknown" });
     return;
   }
@@ -245,7 +244,7 @@ function renderEncounter(encounter: Encounter) {
   const c = encounter.creature;
   root.innerHTML = "";
   const node = el(`<div>
-    <div class="topbar"><span class="chip">出没：${SCENE_LABEL[encounter.scene]}</span>${raritySpan(c.rarity)}</div>
+    <div class="topbar"><span class="chip">出没：${sceneDisplayLabel(encounter.scene)}</span>${raritySpan(c.rarity)}</div>
     <div class="hero">
       ${artBlock(c)}
       <h2>${c.name}</h2>
@@ -339,7 +338,7 @@ function renderSuccess(encounter: Encounter, entry: OwnedEntry, isNew: boolean) 
       <h2>${c.name} ${raritySpan(c.rarity)}</h2>
       <p class="chip">${isNew ? "NEW" : "重复 ×" + entry.count}</p>
       <p class="flavor">「${c.flavorText}」</p>
-      <p class="muted">${c.no} · ${c.series} · ${SCENE_LABEL[encounter.scene]}</p>
+      <p class="muted">${c.no} · ${c.series} · ${sceneDisplayLabel(encounter.scene)}</p>
     </div>
     <button class="btn secondary" id="share">晒一下（占位）</button>
     <div class="row" style="margin-top:10px">
@@ -352,7 +351,7 @@ function renderSuccess(encounter: Encounter, entry: OwnedEntry, isNew: boolean) 
   node.querySelector("#share")!.addEventListener("click", () => {
     alert(
       "晒图占位：我在" +
-        SCENE_LABEL[encounter.scene] +
+        sceneDisplayLabel(encounter.scene) +
         "抓到了 " +
         c.rarity +
         " " +
@@ -438,7 +437,7 @@ function renderAlbum(series: Series) {
         '<div class="ph" style="display:flex;align-items:center;justify-content:center;font-size:28px;opacity:.35">?</div>' +
         '<div class="name">？？？</div>' +
         '<div class="muted" style="font-size:10px">据说在' +
-        c.scenes.map((sc) => SCENE_LABEL[sc]).join("/") +
+        c.scenes.map((sc) => sceneDisplayLabel(sc)).join("/") +
         "出没</div>";
     }
     grid.appendChild(cell);
@@ -466,7 +465,7 @@ function renderDetail(creatureId: string) {
       <h2>${c.name} ${raritySpan(c.rarity)}</h2>
       <p class="muted">${c.series} · 拥有 ×${entry.count}</p>
       <p class="flavor">「${c.flavorText}」</p>
-      <p class="muted">首次：${date}<br/>场景：${SCENE_LABEL[entry.firstCaughtScene]}</p>
+      <p class="muted">首次：${date}<br/>场景：${sceneDisplayLabel(entry.firstCaughtScene)}</p>
       ${c.placeholder ? '<div class="placeholder-badge">占位形象</div>' : ""}
     </div>
     <button class="btn secondary" id="share">晒一下（占位）</button>

@@ -2,7 +2,7 @@
  * 本地开发用识别后端（Vite 中间件）。
  *
  * POST /api/scan   body = 图片二进制（Content-Type: image/jpeg|png|webp），或 multipart/form-data 的 photo 字段
- *   成功：200 { scene, confidence, objects, elapsedMs }
+ *   成功：200 { environment, tags, objects, confidence, elapsedMs }
  *   失败：4xx/5xx { error, message }   —— 客户端据此提示重试，不扣次数
  * GET  /api/scan/health  { ok, keyConfigured, model }
  *
@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const SCENES = ["subway", "office", "home", "street", "unknown"];
+const LEGACY_SCENES = ["subway", "office", "home", "street", "unknown"];
 const OBJECTS = ["delivery_rider", "delivery_bag", "delivery_box"];
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -24,16 +24,14 @@ const API_URL =
 const MODEL_TIMEOUT_MS = Number(process.env.SCAN_MODEL_TIMEOUT_MS || 30000);
 
 const PROMPT = [
-  "你是一个游戏的环境识别器。请判断这张照片拍摄的是哪种环境。",
-  "scene 只能从下面固定列表中选一个：",
-  "- subway：地铁车厢、地铁站台",
-  "- office：办公室、工位、会议室",
-  "- home：家里，如客厅、卧室、厨房、餐桌",
-  "- street：马路、街道、路口、路边店铺",
-  "- unknown：画面模糊、太近或无法判断属于以上哪种环境",
-  "objects 列出画面中出现的关键目标，只能从 delivery_rider（外卖员，如穿外卖服、骑电动车送餐、背外卖箱的人）、delivery_bag（外卖袋）、delivery_box（外卖盒/外卖箱）中选，没有则为空数组。",
+  "你是一个游戏的环境识别器。请描述这张照片拍摄的环境，不要猜测或点名任何游戏角色。",
+  "输出字段：",
+  "- environment：简短中文环境名称，例如「办公室工位」「地铁车厢」「咖啡馆」「健身房」。不要限定在固定列表。若画面模糊、太近或无法判断环境，填「无法判断」。",
+  "- tags：环境特征字符串数组，尽量包含地点、可见物件、可见状态（如拥挤、排队）。可用常见中文说法，不必与某词表完全一致。",
+  "- objects：画面中出现的关键目标，只能从 delivery_rider（外卖员，如穿外卖服、骑电动车送餐、背外卖箱的人）、delivery_bag（外卖袋）、delivery_box（外卖盒/外卖箱）中选，没有则为空数组。",
+  "- confidence：0.0 到 1.0。",
   "只根据周围环境判断。照片里如果有人的脸，忽略人脸，不要对人脸做任何分析，不要描述或识别任何人。",
-  '只输出一个 JSON 对象，不要输出其他文字：{"scene":"subway | office | home | street | unknown","confidence":0.0到1.0,"objects":[]}',
+  '只输出一个 JSON 对象，不要输出其他文字：{"environment":"环境名称或无法判断","tags":[],"objects":[],"confidence":0.0到1.0}',
 ].join("\n");
 
 function loadKey() {
@@ -100,7 +98,7 @@ function readBody(req) {
   });
 }
 
-/** 校验模型输出：只接受固定场景列表 */
+/** 校验模型输出：environment + tags；兼容旧 scene 字段 */
 export function parseModelOutput(text) {
   if (typeof text !== "string") return null;
   let raw = text.trim();
@@ -120,17 +118,39 @@ export function parseModelOutput(text) {
     return null;
   }
   if (!obj || typeof obj !== "object") return null;
-  const scene = typeof obj.scene === "string" ? obj.scene.trim().toLowerCase() : "";
-  if (!SCENES.includes(scene)) return null;
+
   let confidence = Number(obj.confidence);
   if (!Number.isFinite(confidence)) confidence = 0;
   confidence = Math.max(0, Math.min(1, confidence));
+
   const objects = Array.isArray(obj.objects)
     ? [...new Set(obj.objects.filter((o) => typeof o === "string").map((o) => o.trim().toLowerCase()))].filter(
         (o) => OBJECTS.includes(o),
       )
     : [];
-  return { scene, confidence, objects };
+
+  let environment = typeof obj.environment === "string" ? obj.environment.trim() : "";
+  const tags = [];
+  if (Array.isArray(obj.tags)) {
+    for (const t of obj.tags) {
+      if (typeof t !== "string") continue;
+      const tv = t.trim();
+      if (tv && !tags.includes(tv)) tags.push(tv);
+    }
+  }
+
+  if (!environment && typeof obj.scene === "string") {
+    const scene = obj.scene.trim().toLowerCase();
+    if (!LEGACY_SCENES.includes(scene)) return null;
+    environment = { subway: "地铁", office: "办公室", home: "家", street: "马路", unknown: "无法判断" }[scene];
+    if (scene !== "unknown" && tags.length === 0) tags.push(environment);
+  }
+
+  if (!environment) return null;
+  const low = environment.toLowerCase();
+  if (low === "unknown" || environment === "无法判断") environment = "无法判断";
+
+  return { environment, tags, objects, confidence };
 }
 
 // 免费模型并发约 1：本地串行处理，避免并发触发限流
@@ -269,7 +289,12 @@ async function handle(req, res) {
       " -> " +
       result.status +
       " " +
-      (b.scene ? "scene=" + b.scene + " objects=" + JSON.stringify(b.objects) : "error=" + b.error + (b.upstreamCode ? " upstream=" + b.upstreamStatus + "/" + b.upstreamCode : "")) +
+      (b.environment || b.scene
+        ? "env=" +
+          (b.environment || b.scene) +
+          " objects=" +
+          JSON.stringify(b.objects)
+        : "error=" + b.error + (b.upstreamCode ? " upstream=" + b.upstreamStatus + "/" + b.upstreamCode : "")) +
       " " +
       (b.usage ? "tokens=" + b.usage.prompt_tokens + "/" + b.usage.completion_tokens + "/" + b.usage.total_tokens + " " : "") +
       (b.elapsedMs ?? "-") +

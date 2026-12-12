@@ -2,7 +2,7 @@
  * 识别核心逻辑（与运行环境无关，可在本地 Node 里测试）。
  *
  * 规则对照本地识别后端 game/server/scan-api.mjs：
- * - 场景只接受 subway / office / home / street / unknown，其它输出视为模型输出不合法（bad_model_output）。
+ * - 输出 environment（自由中文环境名或「无法判断」）、tags、objects、confidence；兼容旧 scene 四场景字段。
  * - objects 只保留 delivery_rider / delivery_bag / delivery_box，去重。
  * - 提示词要求只根据周围环境判断，忽略人脸，不对人脸做任何分析。
  * - 输入只接受 JPEG / PNG / WebP，最大 8MB。
@@ -17,21 +17,19 @@
  */
 "use strict";
 
-var SCENES = ["subway", "office", "home", "street", "unknown"];
+var LEGACY_SCENES = ["subway", "office", "home", "street", "unknown"];
 var OBJECTS = ["delivery_rider", "delivery_bag", "delivery_box"];
 var MAX_BYTES = 8 * 1024 * 1024;
 
 var PROMPT = [
-  "你是一个游戏的环境识别器。请判断这张照片拍摄的是哪种环境。",
-  "scene 只能从下面固定列表中选一个：",
-  "- subway：地铁车厢、地铁站台",
-  "- office：办公室、工位、会议室",
-  "- home：家里，如客厅、卧室、厨房、餐桌",
-  "- street：马路、街道、路口、路边店铺",
-  "- unknown：画面模糊、太近或无法判断属于以上哪种环境",
-  "objects 列出画面中出现的关键目标，只能从 delivery_rider（外卖员，如穿外卖服、骑电动车送餐、背外卖箱的人）、delivery_bag（外卖袋）、delivery_box（外卖盒/外卖箱）中选，没有则为空数组。",
+  "你是一个游戏的环境识别器。请描述这张照片拍摄的环境，不要猜测或点名任何游戏角色。",
+  "输出字段：",
+  "- environment：简短中文环境名称，例如「办公室工位」「地铁车厢」「咖啡馆」「健身房」。不要限定在固定列表。若画面模糊、太近或无法判断环境，填「无法判断」。",
+  "- tags：环境特征字符串数组，尽量包含地点、可见物件、可见状态（如拥挤、排队）。可用常见中文说法，不必与某词表完全一致。",
+  "- objects：画面中出现的关键目标，只能从 delivery_rider（外卖员，如穿外卖服、骑电动车送餐、背外卖箱的人）、delivery_bag（外卖袋）、delivery_box（外卖盒/外卖箱）中选，没有则为空数组。",
+  "- confidence：0.0 到 1.0。",
   "只根据周围环境判断。照片里如果有人的脸，忽略人脸，不要对人脸做任何分析，不要描述或识别任何人。",
-  '只输出一个 JSON 对象，不要输出其他文字：{"scene":"subway | office | home | street | unknown","confidence":0.0到1.0,"objects":[]}',
+  "只输出一个 JSON 对象，不要输出其他文字：{\"environment\":\"环境名称或无法判断\",\"tags\":[],\"objects\":[],\"confidence\":0.0到1.0}"
 ].join("\n");
 
 var PROVIDERS = {
@@ -92,7 +90,7 @@ function detectMime(buf) {
   return null;
 }
 
-/** 校验模型输出：只接受固定场景列表；objects 只保留外卖相关三类 */
+/** 校验模型输出：environment + tags；兼容旧 scene 字段 */
 function parseModelOutput(text) {
   if (typeof text !== "string") return null;
   var raw = text.trim();
@@ -112,11 +110,11 @@ function parseModelOutput(text) {
     return null;
   }
   if (!obj || typeof obj !== "object") return null;
-  var scene = typeof obj.scene === "string" ? obj.scene.trim().toLowerCase() : "";
-  if (SCENES.indexOf(scene) === -1) return null;
+
   var confidence = Number(obj.confidence);
   if (!Number.isFinite(confidence)) confidence = 0;
   confidence = Math.max(0, Math.min(1, confidence));
+
   var objects = [];
   if (Array.isArray(obj.objects)) {
     obj.objects.forEach(function (o) {
@@ -125,7 +123,34 @@ function parseModelOutput(text) {
       if (OBJECTS.indexOf(v) !== -1 && objects.indexOf(v) === -1) objects.push(v);
     });
   }
-  return { scene: scene, confidence: confidence, objects: objects };
+
+  var environment = typeof obj.environment === "string" ? obj.environment.trim() : "";
+  var tags = [];
+  if (Array.isArray(obj.tags)) {
+    obj.tags.forEach(function (t) {
+      if (typeof t !== "string") return;
+      var tv = t.trim();
+      if (tv && tags.indexOf(tv) === -1) tags.push(tv);
+    });
+  }
+
+  // 兼容旧输出：仅有 scene
+  if (!environment && typeof obj.scene === "string") {
+    var scene = obj.scene.trim().toLowerCase();
+    if (LEGACY_SCENES.indexOf(scene) === -1) return null;
+    environment = ({ subway: "地铁", office: "办公室", home: "家", street: "马路", unknown: "无法判断" })[scene];
+    if (scene !== "unknown" && tags.length === 0) tags = [environment];
+  }
+
+  if (!environment) return null;
+
+  // 无法判断：统一文案
+  var low = environment.toLowerCase();
+  if (low === "unknown" || environment === "无法判断") {
+    environment = "无法判断";
+  }
+
+  return { environment: environment, tags: tags, objects: objects, confidence: confidence };
 }
 
 function buildPayload(cfg, imageBuf, mime) {
@@ -229,7 +254,7 @@ async function callModel(imageBuf, mime, cfg, fetchImpl) {
   if (!parsed) {
     return { status: 502, body: { error: "bad_model_output", message: "模型输出不符合约定格式", elapsedMs: elapsedMs } };
   }
-  return { status: 200, body: { scene: parsed.scene, confidence: parsed.confidence, objects: parsed.objects, elapsedMs: elapsedMs } };
+  return { status: 200, body: { environment: parsed.environment, tags: parsed.tags, objects: parsed.objects, confidence: parsed.confidence, elapsedMs: elapsedMs } };
 }
 
 /**
@@ -253,7 +278,8 @@ async function recognizeImage(imageInput, options) {
 }
 
 module.exports = {
-  SCENES: SCENES,
+  LEGACY_SCENES: LEGACY_SCENES,
+  SCENES: LEGACY_SCENES,
   OBJECTS: OBJECTS,
   MAX_BYTES: MAX_BYTES,
   PROMPT: PROMPT,

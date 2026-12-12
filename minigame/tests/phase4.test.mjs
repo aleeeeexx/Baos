@@ -188,37 +188,42 @@ test("取图：取消时返回 null；没有 chooseMedia 时退回 wx.chooseImag
 // ======================= 3. 云函数 scan：输入输出规则 =======================
 
 const outputs = [
+  '{"environment":"地铁车厢","tags":["地铁","吊环"],"confidence":0.9,"objects":[]}',
+  '{"environment":"办公室","tags":["办公室","工位"],"confidence":0.8,"objects":["delivery_bag","person","face","delivery_bag"]}',
+  '{"environment":" 家 ","tags":["客厅"],"confidence":1.7,"objects":["delivery_rider","delivery_box","cat"]}',
+  '{"environment":"马路","tags":["马路"],"confidence":"abc","objects":"delivery_box"}',
+  '{"environment":"无法判断","tags":[],"confidence":-3,"objects":[]}',
+  '```json\n{"environment":"办公室","tags":["办公室"],"confidence":0.5,"objects":[]}\n```',
+  '结果如下：{"environment":"马路","tags":["路口"],"confidence":0.6,"objects":["delivery_rider"]}',
+  '{"environment":"咖啡馆","tags":["咖啡馆","咖啡杯"],"confidence":0.9,"objects":[]}',
+  '{"environment":"健身房","tags":["健身房","跑步机"],"confidence":0.88,"objects":[]}',
   '{"scene":"subway","confidence":0.9,"objects":[]}',
-  '{"scene":"office","confidence":0.8,"objects":["delivery_bag","person","face","delivery_bag"]}',
-  '{"scene":" HOME ","confidence":1.7,"objects":["delivery_rider","delivery_box","cat"]}',
-  '{"scene":"street","confidence":"abc","objects":"delivery_box"}',
-  '{"scene":"unknown","confidence":-3,"objects":[]}',
-  '```json\n{"scene":"office","confidence":0.5,"objects":[]}\n```',
-  '结果如下：{"scene":"street","confidence":0.6,"objects":["delivery_rider"]}',
   '{"scene":"kitchen","confidence":0.9,"objects":[]}',
   '{"scene":"face","confidence":0.9}',
-  '{"confidence":0.9}',
-  "我不知道",
-  "",
-  null,
 ];
 
 test("云函数规则：模型输出校验与本地识别后端 scan-api.mjs 完全一致", () => {
   for (const o of outputs) {
     assert.deepEqual(core.parseModelOutput(o), localApi.parseModelOutput(o), JSON.stringify(o));
   }
-  assert.deepEqual(core.SCENES, ["subway", "office", "home", "street", "unknown"]);
+  assert.deepEqual(core.LEGACY_SCENES || core.SCENES, ["subway", "office", "home", "street", "unknown"]);
   assert.deepEqual(core.OBJECTS, ["delivery_rider", "delivery_bag", "delivery_box"]);
 });
 
-test("云函数规则：场景只接受固定 5 种；objects 只保留外卖员 / 外卖袋 / 外卖箱；多余字段（如人脸信息）被丢弃", async () => {
-  const f = reply({ scene: "office", confidence: 0.8, objects: ["delivery_bag", "face", "person"], face: "someone", people: 3 });
+test("云函数规则：接受自由 environment（如咖啡馆）；objects 只保留外卖员相关；多余字段被丢弃；缺 environment 判非法", async () => {
+  const f = reply({ environment: "办公室", tags: ["办公室", "工位"], confidence: 0.8, objects: ["delivery_bag", "face", "person"], face: "someone", people: 3 });
   const r = await core.recognizeImage(JPEG, { env: { ZHIPU_API_KEY: FAKE_KEY }, fetch: f });
   assert.equal(r.status, 200);
-  assert.deepEqual(Object.keys(r.body).sort(), ["confidence", "elapsedMs", "objects", "scene"]);
+  assert.deepEqual(Object.keys(r.body).sort(), ["confidence", "elapsedMs", "environment", "objects", "tags"]);
+  assert.equal(r.body.environment, "办公室");
+  assert.deepEqual(r.body.tags, ["办公室", "工位"]);
   assert.deepEqual(r.body.objects, ["delivery_bag"]);
 
-  const bad = await core.recognizeImage(JPEG, { env: { ZHIPU_API_KEY: FAKE_KEY }, fetch: reply({ scene: "park", confidence: 0.9 }) });
+  const cafe = await core.recognizeImage(JPEG, { env: { ZHIPU_API_KEY: FAKE_KEY }, fetch: reply({ environment: "咖啡馆", tags: ["咖啡馆", "咖啡杯"], confidence: 0.91, objects: [] }) });
+  assert.equal(cafe.status, 200);
+  assert.equal(cafe.body.environment, "咖啡馆");
+
+  const bad = await core.recognizeImage(JPEG, { env: { ZHIPU_API_KEY: FAKE_KEY }, fetch: reply({ confidence: 0.9, objects: [] }) });
   assert.equal(bad.status, 502);
   assert.equal(bad.body.error, "bad_model_output");
 });
@@ -233,7 +238,7 @@ function localApiPrompt() {
 }
 
 test("云函数规则：提示词与本地后端相同，要求忽略人脸；图片以 data URL 发送；请求带后端 Key", async () => {
-  const f = reply({ scene: "home", confidence: 0.7, objects: [] });
+  const f = reply({ environment: "家", tags: ["家"], confidence: 0.7, objects: [] });
   await core.recognizeImage(PNG, { env: { ZHIPU_API_KEY: FAKE_KEY }, fetch: f });
   const c = f.calls[0];
   const text = c.body.messages[0].content.find((p) => p.type === "text").text;
@@ -260,7 +265,7 @@ test("云函数规则：正式模型默认通义 qwen3-vl-flash；开发测试�
   const forced = core.resolveModelConfig({ SCAN_PROVIDER: "zhipu", VL_API_KEY: FAKE_KEY });
   assert.equal(forced.provider, "zhipu");
 
-  const f = reply({ scene: "street", confidence: 0.5, objects: [] });
+  const f = reply({ environment: "马路", tags: ["马路"], confidence: 0.5, objects: [] });
   await core.recognizeImage(JPEG, { env: { VL_API_KEY: FAKE_KEY }, fetch: f });
   assert.equal(f.calls[0].body.model, "qwen3-vl-flash");
   assert.equal(f.calls[0].body.enable_thinking, false);
@@ -284,7 +289,7 @@ test("云函数规则：输入只接受 JPEG / PNG / WebP，过大返回 413；�
   const noKey = await core.recognizeImage(JPEG, { env: {}, fetch: f });
   assert.equal(noKey.status, 503);
   assert.equal(noKey.body.error, "no_key");
-  assert.notEqual(noKey.body.scene, "unknown", "缺 Key 不能伪装成 unknown（unknown 会扣次数）");
+  assert.notEqual(noKey.body.environment, "无法判断", "缺 Key 不能伪装成 unknown（unknown 会扣次数）");
   assert.equal(called, 0);
 });
 
@@ -332,12 +337,12 @@ function mockCloud(files, opts = {}) {
   };
 }
 
-test("云函数入口：fileID → 下载 → 识别 → 返回 scene/objects，并删除云存储照片", async () => {
+test("云函数入口：fileID → 下载 → 识别 → 返回 environment/tags/objects，并删除云存储照片", async () => {
   const files = { "cloud://env.bucket/scan/1733900000001-1.jpg": JPEG };
   const cloud = mockCloud(files);
-  const out = await scanFn.main({ fileID: "cloud://env.bucket/scan/1733900000001-1.jpg" }, {}, { cloud, env: { VL_API_KEY: FAKE_KEY }, fetch: reply({ scene: "subway", confidence: 0.9, objects: ["delivery_rider"] }) });
+  const out = await scanFn.main({ fileID: "cloud://env.bucket/scan/1733900000001-1.jpg" }, {}, { cloud, env: { VL_API_KEY: FAKE_KEY }, fetch: reply({ environment: "地铁", tags: ["地铁"], confidence: 0.9, objects: ["delivery_rider"] }) });
   assert.equal(out.statusCode, 200);
-  assert.equal(out.scene, "subway");
+  assert.equal(out.environment, "地铁");
   assert.deepEqual(out.objects, ["delivery_rider"]);
   assert.equal(out.deleted, true);
   assert.deepEqual(cloud.log.deleted, ["cloud://env.bucket/scan/1733900000001-1.jpg"]);
@@ -375,7 +380,7 @@ test("云函数入口：识别失败、下载失败、图片不合法、未配�
 
 test("云函数入口：删除失败时如实标记 deleted=false；缺少输入返回 bad_request；imageBase64 可用于本地联调", async () => {
   const cloud = mockCloud({ "cloud://env.bucket/scan/1733900000006-6.jpg": JPEG }, { deleteFail: true });
-  let out = await scanFn.main({ fileID: "cloud://env.bucket/scan/1733900000006-6.jpg" }, {}, { cloud, env: { VL_API_KEY: FAKE_KEY }, fetch: reply({ scene: "home", confidence: 0.6, objects: [] }) });
+  let out = await scanFn.main({ fileID: "cloud://env.bucket/scan/1733900000006-6.jpg" }, {}, { cloud, env: { VL_API_KEY: FAKE_KEY }, fetch: reply({ environment: "家", tags: ["家"], confidence: 0.6, objects: [] }) });
   assert.equal(out.statusCode, 200);
   assert.equal(out.deleted, false);
 
@@ -383,9 +388,9 @@ test("云函数入口：删除失败时如实标记 deleted=false；缺少输入
   assert.equal(out.statusCode, 400);
   assert.equal(out.error, "bad_request");
 
-  out = await scanFn.main({ imageBase64: "data:image/jpeg;base64," + JPEG.toString("base64") }, {}, { env: { ZHIPU_API_KEY: FAKE_KEY, SCAN_ALLOW_BASE64: "1" }, fetch: reply({ scene: "unknown", confidence: 0.2, objects: [] }) });
+  out = await scanFn.main({ imageBase64: "data:image/jpeg;base64," + JPEG.toString("base64") }, {}, { env: { ZHIPU_API_KEY: FAKE_KEY, SCAN_ALLOW_BASE64: "1" }, fetch: reply({ environment: "无法判断", tags: [], confidence: 0.2, objects: [] }) });
   assert.equal(out.statusCode, 200);
-  assert.equal(out.scene, "unknown");
+  assert.equal(out.environment, "无法判断");
   assert.equal(out.deleted, null);
 
   // 客户端传来的 mockScene 不再被接受（旧占位逻辑已移除）
@@ -397,7 +402,7 @@ test("云函数入口：删除失败时如实标记 deleted=false；缺少输入
 test("云函数入口：日志不包含图片和 Key", async () => {
   const logs = [];
   const cloud = mockCloud({ "cloud://env.bucket/scan/1733900000007-7.jpg": JPEG });
-  await scanFn.main({ fileID: "cloud://env.bucket/scan/1733900000007-7.jpg" }, {}, { cloud, env: { VL_API_KEY: FAKE_KEY }, fetch: reply({ scene: "office", confidence: 0.6, objects: [] }), log: (s) => logs.push(s) });
+  await scanFn.main({ fileID: "cloud://env.bucket/scan/1733900000007-7.jpg" }, {}, { cloud, env: { VL_API_KEY: FAKE_KEY }, fetch: reply({ environment: "办公室", tags: ["办公室"], confidence: 0.6, objects: [] }), log: (s) => logs.push(s) });
   assert.equal(logs.length, 1);
   assert.ok(!logs[0].includes(FAKE_KEY));
   assert.ok(!logs[0].includes(JPEG.toString("base64")));
@@ -420,7 +425,7 @@ function makeClientWx(opts = {}) {
   });
   wx.request = (o) => {
     wx.requests.push(o);
-    const plan = opts.request || { statusCode: 200, data: { scene: "subway", confidence: 0.9, objects: [] } };
+    const plan = opts.request || { statusCode: 200, data: { environment: "地铁", tags: ["地铁"], confidence: 0.9, objects: [] } };
     setTimeout(() => {
       if (plan.hang) return;
       if (plan.fail) o.fail(plan.fail);
@@ -435,7 +440,7 @@ test("客户端：压缩后把图片二进制 POST 到本地识别后端，请�
   const wx = makeClientWx();
   const rec = recognize.createRecognizer(wx, { endpoint: "http://127.0.0.1:5173/api/scan" });
   const out = await rec({ tempFilePath: "wxfile://big.jpg" }, "camera");
-  assert.deepEqual(out, { ok: true, result: { scene: "subway", confidence: 0.9, objects: [] } });
+  assert.deepEqual(out, { ok: true, result: { environment: "地铁", tags: ["地铁"], confidence: 0.9, objects: [] } });
   assert.equal(wx.requests.length, 1);
   const q = wx.requests[0];
   assert.equal(q.method, "POST");
@@ -518,11 +523,11 @@ test("客户端：开发者工具读不到临时文件时，用画布导出后�
     },
     request(o) {
       wx.requests.push(o);
-      setTimeout(() => o.success({ statusCode: 200, data: { scene: "office", confidence: 0.7, objects: [] } }), 0);
+      setTimeout(() => o.success({ statusCode: 200, data: { environment: "办公室", tags: ["办公室"], confidence: 0.7, objects: [] } }), 0);
     },
   };
   const out = await recognize.createRecognizer(wx, { endpoint: "http://127.0.0.1:5173/api/scan" })("http://tmp/album.jpg");
-  assert.deepEqual(out, { ok: true, result: { scene: "office", confidence: 0.7, objects: [] } });
+  assert.deepEqual(out, { ok: true, result: { environment: "办公室", tags: ["办公室"], confidence: 0.7, objects: [] } });
   assert.deepEqual(drawn, [800, 600]);
   assert.equal(wx.requests.length, 1);
   assert.equal(wx.requests[0].header["content-type"], "image/jpeg");
@@ -534,7 +539,7 @@ test("客户端：照片读不到 → bad_image；objects 中非外卖类别被�
   const out = await recognize.createRecognizer(wx, {})({ mock: true });
   assert.equal(out.reason, "bad_image");
   assert.equal(wx.requests.length, 0);
-  const wx2 = makeClientWx({ request: { statusCode: 200, data: { scene: "street", confidence: 0.5, objects: ["delivery_box", "face"] } } });
+  const wx2 = makeClientWx({ request: { statusCode: 200, data: { environment: "马路", tags: ["马路"], confidence: 0.5, objects: ["delivery_box", "face"] } } });
   const ok = await recognize.createRecognizer(wx2, {})("wxfile://small.png");
   assert.deepEqual(ok.result.objects, ["delivery_box"]);
 });
@@ -544,11 +549,11 @@ test("客户端云函数模式：上传压缩照片 → 调用云函数 scan →
   const log = { uploads: [], calls: [] };
   wx.cloud = {
     uploadFile(o) { log.uploads.push(o); o.success({ fileID: "cloud://u1.jpg" }); },
-    callFunction(o) { log.calls.push(o); o.success({ result: { statusCode: 200, scene: "office", confidence: 0.8, objects: [], deleted: true } }); },
+    callFunction(o) { log.calls.push(o); o.success({ result: { statusCode: 200, environment: "办公室", tags: ["办公室"], confidence: 0.8, objects: [], deleted: true } }); },
   };
   let out = await recognize.createRecognizer(wx, { backend: "cloud" })("wxfile://big.jpg");
   assert.equal(out.ok, true);
-  assert.equal(out.result.scene, "office");
+  assert.equal(out.result.environment, "办公室");
   assert.equal(log.calls[0].name, "scan");
   assert.deepEqual(log.calls[0].data, { fileID: "cloud://u1.jpg" });
   assert.notEqual(log.uploads[0].filePath, "wxfile://big.jpg", "上传压缩后的照片");

@@ -1,10 +1,11 @@
 /**
- * 抽怪与捕捉成功区 —— 移植自浏览器版 game/src/logic/spawn.ts，规则不变。
+ * 抽怪与捕捉成功区 —— 按环境属性匹配（docs/08）。
  * 不依赖 DOM / document / localStorage。
  */
 "use strict";
 
 var data = require("../data/creatures");
+var attr = require("../data/attributes");
 var CATCH_ZONE_RATIO = data.CATCH_ZONE_RATIO;
 var CREATURES = data.CREATURES;
 var RARITY_SPAWN_WEIGHT = data.RARITY_SPAWN_WEIGHT;
@@ -28,42 +29,109 @@ function pickFrom(arr, rng) {
   return arr[Math.floor(rng() * arr.length)];
 }
 
+function weightedPickByScore(items, rng) {
+  var total = 0;
+  for (var i = 0; i < items.length; i++) total += items[i].score;
+  if (total <= 0) return pickFrom(items, rng).creature;
+  var r = rng() * total;
+  for (var j = 0; j < items.length; j++) {
+    r -= items[j].score;
+    if (r <= 0) return items[j].creature;
+  }
+  return items[items.length - 1].creature;
+}
+
+function scanEnvironment(scan) {
+  if (!scan) return "";
+  if (typeof scan.environment === "string" && scan.environment.trim()) return scan.environment.trim();
+  // 兼容旧四场景字段
+  if (typeof scan.scene === "string" && scan.scene) {
+    if (scan.scene === "unknown") return "无法判断";
+    return attr.sceneDisplayLabel(scan.scene) || scan.scene;
+  }
+  return "";
+}
+
+function scanTags(scan) {
+  if (scan && Array.isArray(scan.tags)) return scan.tags;
+  // 旧四场景：把 scene 当标签来源，便于过渡期测试与 mock
+  if (scan && typeof scan.scene === "string" && scan.scene && scan.scene !== "unknown") {
+    return [attr.sceneDisplayLabel(scan.scene) || scan.scene];
+  }
+  return [];
+}
+
+function isUnknownScan(scan) {
+  if (!scan) return true;
+  if (scan.scene === "unknown") return true;
+  return attr.isUnknownEnvironment(scanEnvironment(scan), scanTags(scan));
+}
+
 /**
- * 按场景与关键目标建怪池（与 spawn.ts 同一筛选条件）。
- * 外卖员规则保持现状：triggerObjects 含 delivery_rider 的角色（铁胆机车虾）
- * 只在看到 delivery_rider 时加入候选池，不保证出现；没看到时不进池。
+ * 按属性匹配建怪池。返回 { creature, score }[]。
+ * fallback=true 时表示无属性命中，已用兜底池（分均为 1）。
  */
-function buildPool(scan) {
-  if (scan.scene === "unknown") return [];
-  var hasRider = scan.objects.includes("delivery_rider");
-  return CREATURES.filter(function (c) {
-    if (c.isLimited) return false;
-    if (c.triggerObjects && c.triggerObjects.includes("delivery_rider")) {
-      return hasRider;
+function buildScoredPool(scan) {
+  if (isUnknownScan(scan)) return { items: [], fallback: false, tags: [] };
+  var env = scanEnvironment(scan);
+  var tags = attr.normalizeTags(scanTags(scan), env);
+  var hasRider = Array.isArray(scan.objects) && scan.objects.indexOf("delivery_rider") !== -1;
+  var items = [];
+  for (var i = 0; i < CREATURES.length; i++) {
+    var c = CREATURES[i];
+    if (c.isLimited) continue;
+    if (c.triggerObjects && c.triggerObjects.indexOf("delivery_rider") !== -1) {
+      if (!hasRider) continue;
+      var riderScore = attr.matchScore(c, tags);
+      items.push({ creature: c, score: riderScore > 0 ? riderScore : 1 });
+      continue;
     }
-    return c.scenes.includes(scan.scene);
+    var score = attr.matchScore(c, tags);
+    if (score > 0) items.push({ creature: c, score: score });
+  }
+  if (items.length > 0) return { items: items, fallback: false, tags: tags };
+  // 兜底：全部非限定；外卖员规则仍生效
+  for (var j = 0; j < CREATURES.length; j++) {
+    var d = CREATURES[j];
+    if (d.isLimited) continue;
+    if (d.triggerObjects && d.triggerObjects.indexOf("delivery_rider") !== -1) {
+      if (!hasRider) continue;
+    }
+    items.push({ creature: d, score: 1 });
+  }
+  return { items: items, fallback: true, tags: tags };
+}
+
+/** 兼容旧接口：返回 Creature[] */
+function buildPool(scan) {
+  return buildScoredPool(scan).items.map(function (x) {
+    return x.creature;
   });
 }
 
-/** 按场景与关键目标建怪池，再按稀有度权重抽一只 */
+/** 按环境属性建怪池，再按稀有度权重 + 匹配分加权抽一只 */
 function spawnCreature(scan, rng) {
   if (rng === undefined) rng = Math.random;
-  if (scan.scene === "unknown") return null;
+  if (isUnknownScan(scan)) return null;
 
-  var pool = buildPool(scan);
-
-  if (pool.length === 0) return null;
+  var built = buildScoredPool(scan);
+  var items = built.items;
+  if (items.length === 0) return null;
 
   var wanted = weightedPickRarity(rng);
-  var byRarity = pool.filter(function (c) {
-    return c.rarity === wanted;
+  var byRarity = items.filter(function (x) {
+    return x.creature.rarity === wanted;
   });
-  var chosen = byRarity.length > 0 ? pickFrom(byRarity, rng) : pickFrom(pool, rng);
+  var pool = byRarity.length > 0 ? byRarity : items;
+  var chosen = built.fallback ? pickFrom(pool, rng).creature : weightedPickByScore(pool, rng);
 
+  var env = scanEnvironment(scan);
   return {
     encounterId: "enc_" + Date.now() + "_" + Math.floor(rng() * 1e6),
     creature: chosen,
-    scene: scan.scene,
+    scene: env || attr.sceneDisplayLabel(scan.scene) || "",
+    environment: env,
+    tags: built.tags,
     createdAt: Date.now(),
   };
 }
@@ -84,7 +152,9 @@ function isCatchHit(pos, rarity) {
 
 module.exports = {
   buildPool: buildPool,
+  buildScoredPool: buildScoredPool,
   spawnCreature: spawnCreature,
   catchZoneRatio: catchZoneRatio,
   isCatchHit: isCatchHit,
+  isUnknownScan: isUnknownScan,
 };

@@ -69,6 +69,7 @@
 
   var servicesFactory = require("./src/platform/services");
   var data = require("./src/data/creatures");
+  var attr = require("./src/data/attributes");
   var dailyLimits = require("./src/logic/daily").DAILY_LIMITS;
   var FREE_SCANS = dailyLimits.FREE_SCANS;
   var AD_SCANS_CAP = dailyLimits.AD_SCANS_CAP;
@@ -76,6 +77,10 @@
   var recognizeMod = require("./src/platform/recognize");
   var shareMod = require("./src/platform/share");
   var adsMod = require("./src/platform/ads");
+
+  function sceneLabel(sceneOrEnv) {
+    return attr.sceneDisplayLabel(sceneOrEnv) || sceneOrEnv || "";
+  }
 
   var OPTIONS = global.__BAOS_OPTIONS__ || {};
 
@@ -283,7 +288,7 @@
     if (s && s.id === "success" && s.encounter && s.encounter.creature) {
       var c = s.encounter.creature;
       return shareMod.buildShareTitle({
-        sceneLabel: data.SCENE_LABEL[s.encounter.scene],
+        sceneLabel: sceneLabel(s.encounter.scene),
         rarity: c.rarity,
         name: c.name,
       });
@@ -293,7 +298,7 @@
       var entry = this.services.album.loadAlbum()[s.creatureId];
       if (dc && entry) {
         return shareMod.buildShareTitle({
-          sceneLabel: data.SCENE_LABEL[entry.firstCaughtScene],
+          sceneLabel: sceneLabel(entry.firstCaughtScene),
           rarity: dc.rarity,
           name: dc.name,
         });
@@ -1302,7 +1307,7 @@
     var c = enc.creature;
     var m = 18;
     var y = safeTop + 30;
-    this.chip("出没：" + data.SCENE_LABEL[enc.scene], m + this.chipWidth("出没：" + data.SCENE_LABEL[enc.scene]), y);
+    this.chip("出没：" + sceneLabel(enc.scene), m + this.chipWidth("出没：" + sceneLabel(enc.scene)), y);
     this.rarityBadge(c.rarity, W - m, y, true);
     var btnY = H - safeBottom - 24 - 56;
     var areaTop = y + 24;
@@ -1420,7 +1425,7 @@
     this.chip(chipLabel, W / 2 + this.chipWidth(chipLabel) / 2, ty + 4);
     ty += 20;
     ty += this.paragraph("「" + c.flavorText + "」", W / 2, ty, W - 48, 15, COLORS.flavor, 22);
-    this.text(c.no + " · " + c.series + " · " + data.SCENE_LABEL[enc.scene], W / 2, ty + 10, 13, COLORS.muted);
+    this.text(c.no + " · " + c.series + " · " + sceneLabel(enc.scene), W / 2, ty + 10, 13, COLORS.muted);
 
     var y1 = H - bottomBlock + 0;
     this.drawButton("share", "晒一下", m, y1, W - m * 2, 50, "secondary");
@@ -1509,7 +1514,7 @@
         self.drawCreature(c, artX, artY, artW, artH, "silhouette");
         self.text("？？？", x + cellW / 2, artY + artH + 14, 12, COLORS.muted);
         var hint = "据说在" + c.scenes.map(function (sc) {
-          return data.SCENE_LABEL[sc];
+          return sceneLabel(sc);
         }).join("/") + "出没";
         setFont(ctx, 10, false);
         self.text(ellipsize(ctx, hint, cellW - 2), x + cellW / 2, artY + artH + 30, 10, COLORS.muted);
@@ -1591,7 +1596,7 @@
     ty += this.paragraph("「" + c.flavorText + "」", W / 2, ty, W - 48, 15, COLORS.flavor, 22);
     var date = formatShanghai(entry.firstCaughtAt);
     this.text("首次：" + date, W / 2, ty + 10, 13, COLORS.muted);
-    this.text("场景：" + data.SCENE_LABEL[entry.firstCaughtScene], W / 2, ty + 30, 13, COLORS.muted);
+    this.text("场景：" + sceneLabel(entry.firstCaughtScene), W / 2, ty + 30, 13, COLORS.muted);
     if (c.placeholder) this.badge("占位形象", W / 2, ty + 52);
     this.drawButton("share", "晒一下", m, btnY, W - m * 2, 50, "secondary");
   };

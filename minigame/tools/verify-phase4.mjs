@@ -374,7 +374,7 @@ try {
   s = await waitScreen(["encounter", "error", "unknown"]);
   check("识别成功 → 相遇", s.screen === "encounter", { screen: s.screen, encounter: s.encounter, texts: s.texts });
   check("识别成功扣 1 次", s.remaining === before - 1, { before, now: s.remaining });
-  check("相遇角色属于地铁场景", s.encounter && s.encounter.scene === "subway", s.encounter);
+  check("相遇角色属于地铁场景", s.encounter && s.encounter.scene === "地铁", s.encounter);
   await shot("03-encounter");
   const dims1 = await fileDims();
   const compressed1 = Object.entries(dims1).filter(([k]) => k.includes("compressed"));
@@ -396,7 +396,7 @@ try {
   await tap("pick-album");
   s = await waitScreen(["encounter", "error", "unknown"]);
   check("从相册选择调用 wx.chooseMedia，sourceType [album]", JSON.stringify(s.chooseMedia.at(-1)?.sourceType) === JSON.stringify(["album"]), s.chooseMedia.at(-1));
-  check("相册照片识别成功（office）→ 相遇，扣 1 次", s.screen === "encounter" && s.encounter?.scene === "office" && s.remaining === before - 1, { screen: s.screen, encounter: s.encounter });
+  check("相册照片识别成功（office）→ 相遇，扣 1 次", s.screen === "encounter" && s.encounter?.scene === "办公室" && s.remaining === before - 1, { screen: s.screen, encounter: s.encounter });
   const dims2 = await fileDims();
   check("800×600 照片不压缩、不放大", Object.values(dims2).every(([w, h]) => w === 800 && h === 600) && s.compress.length === 0, { dims2, compress: s.compress });
   const m2 = modelCalls[mc0];
@@ -459,7 +459,7 @@ try {
   modelPlan = { kind: "content", content: JSON.stringify({ scene: "home", confidence: 0.8, objects: [] }), delay: 200 };
   await tap("camera");
   s = await waitScreen(["encounter", "error", "unknown"]);
-  check("网络恢复后重拍 → 相遇", s.screen === "encounter" && s.encounter?.scene === "home", { screen: s.screen, encounter: s.encounter });
+  check("网络恢复后重拍 → 相遇", s.screen === "encounter" && s.encounter?.scene === "家", { screen: s.screen, encounter: s.encounter });
 
   s = await state();
   check("验证过程无页面异常", pageErrors.length === 0 && s.errors.length === 0, { pageErrors, errors: s.errors });

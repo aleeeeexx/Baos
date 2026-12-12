@@ -25,7 +25,7 @@
 
 var photoMod = require("./photo");
 
-var SCENES = ["subway", "office", "home", "street", "unknown"];
+var LEGACY_SCENES = ["subway", "office", "home", "street", "unknown"];
 var OBJECTS = ["delivery_rider", "delivery_bag", "delivery_box"];
 
 /** 本地识别后端地址（开发用）。真机上 127.0.0.1 指向手机本身，需改成开发电脑的局域网地址并配置合法域名。 */
@@ -44,13 +44,34 @@ var DEFAULT_CONFIG = {
 
 function validResult(data) {
   if (!data || typeof data !== "object") return null;
-  if (typeof data.scene !== "string" || SCENES.indexOf(data.scene) === -1) return null;
+  var confidence = typeof data.confidence === "number" ? data.confidence : 0;
   var objects = Array.isArray(data.objects)
     ? data.objects.filter(function (o) {
         return typeof o === "string" && OBJECTS.indexOf(o) !== -1;
       })
     : [];
-  return { scene: data.scene, confidence: typeof data.confidence === "number" ? data.confidence : 0, objects: objects };
+  // 新格式
+  if (typeof data.environment === "string" && data.environment.trim()) {
+    var environment = data.environment.trim();
+    if (environment.toLowerCase() === "unknown") environment = "无法判断";
+    var tags = Array.isArray(data.tags)
+      ? data.tags.filter(function (t) {
+          return typeof t === "string" && t.trim();
+        }).map(function (t) {
+          return t.trim();
+        })
+      : [];
+    return { environment: environment, tags: tags, confidence: confidence, objects: objects };
+  }
+  // 兼容旧 scene
+  if (typeof data.scene === "string" && LEGACY_SCENES.indexOf(data.scene) !== -1) {
+    var scene = data.scene;
+    var envMap = { subway: "地铁", office: "办公室", home: "家", street: "马路", unknown: "无法判断" };
+    var env = envMap[scene];
+    var legacyTags = scene === "unknown" ? [] : [env];
+    return { environment: env, tags: legacyTags, confidence: confidence, objects: objects, scene: scene };
+  }
+  return null;
 }
 
 function fail(reason, message) {
@@ -372,7 +393,8 @@ function createRecognizer(wxObj, config) {
 }
 
 module.exports = {
-  SCENES: SCENES,
+  SCENES: LEGACY_SCENES,
+  LEGACY_SCENES: LEGACY_SCENES,
   DEFAULT_ENDPOINT: DEFAULT_ENDPOINT,
   SCAN_TIMEOUT_MS: SCAN_TIMEOUT_MS,
   DEFAULT_CONFIG: DEFAULT_CONFIG,

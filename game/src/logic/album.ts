@@ -1,10 +1,10 @@
-import { CREATURES, type Scene } from "../data/creatures";
+import { CREATURES } from "../data/creatures";
 
 export interface OwnedEntry {
   creatureId: string;
   count: number;
   firstCaughtAt: number;
-  firstCaughtScene: Scene;
+  firstCaughtScene: string;
 }
 
 const KEY = "baos_album_v1";
@@ -23,7 +23,7 @@ export function saveAlbum(album: Record<string, OwnedEntry>) {
   localStorage.setItem(KEY, JSON.stringify(album));
 }
 
-export function addCatch(creatureId: string, scene: Scene): OwnedEntry {
+export function addCatch(creatureId: string, scene: string): OwnedEntry {
   const album = loadAlbum();
   const prev = album[creatureId];
   if (prev) {

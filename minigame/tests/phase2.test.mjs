@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * Phase 2 自动化测试：小游戏版玩法逻辑 vs 浏览器版 game/src。
+ * 2026-12-12：抽怪改为环境属性匹配；本文件仍用旧 scene 字段作输入时，由 spawn 兼容映射为中文环境标签。新规则专项见 spawn-attr.test.mjs / attr-match.test.mjs。
  *
  * 用法（仓库任意目录）：
  *   node minigame/tests/phase2.test.mjs
