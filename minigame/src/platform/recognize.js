@@ -311,23 +311,61 @@ function createRecognizer(wxObj, config) {
     if (config[k] !== undefined) cfg[k] = config[k];
   });
 
+  function sourcePath(photo) {
+    if (typeof photo === "string") return photo;
+    return (photo && (photo.tempFilePath || photo.path)) || "";
+  }
+
+  function sendBytes(bytes, mime, timeoutMs) {
+    return callLocal(wxObj, cfg.endpoint, bytes, mime, timeoutMs);
+  }
+
+  function sendExported(src, timeoutMs) {
+    return photoMod.exportImageBytes(wxObj, src, { timeoutMs: Number(cfg.compressTimeoutMs) || undefined }).then(function (packed) {
+      return sendBytes(packed.bytes, packed.mime, timeoutMs);
+    });
+  }
+
+  // 开发者工具里的临时路径经常无法 readFile / getImageInfo。文件读失败时画到 Canvas 再取字节；
+  // 压缩后的路径也画不出来时，再试原图路径。
+  function sendLocalPhoto(path, original, timeoutMs) {
+    function badImage(err) {
+      if (typeof console !== "undefined") console.warn("照片无法读取", err && (err.errMsg || err.message || err));
+      return fail("bad_image", "这张照片无法读取，请换一张");
+    }
+    return photoMod.readFile(wxObj, path).then(
+      function (bytes) {
+        return sendBytes(bytes, photoMod.mimeOfPath(path), timeoutMs);
+      },
+      function (err) {
+        if (typeof console !== "undefined") console.warn("读取照片文件失败，改用画布导出", path, err && (err.errMsg || err.message || err));
+        return sendExported(path, timeoutMs).then(null, function (exportErr) {
+          if (original && original !== path) return sendExported(original, timeoutMs).then(null, badImage);
+          return badImage(exportErr);
+        });
+      }
+    );
+  }
+
   return function recognize(photo) {
     var timeoutMs = Number(cfg.timeoutMs) || SCAN_TIMEOUT_MS;
+    var original = sourcePath(photo);
     return photoMod.compressPhoto(wxObj, photo, { timeoutMs: Number(cfg.compressTimeoutMs) || undefined }).then(
       function (c) {
         if (cfg.backend === "cloud") return callCloud(wxObj, c.path, cfg, timeoutMs);
-        return photoMod.readFile(wxObj, c.path).then(
-          function (bytes) {
-            return callLocal(wxObj, cfg.endpoint, bytes, photoMod.mimeOfPath(c.path), timeoutMs);
-          },
-          function () {
-            return fail("bad_image", "这张照片无法读取，请换一张");
-          }
-        );
+        return sendLocalPhoto(c.path, original, timeoutMs);
       },
       function (err) {
         if (err && err.code === "timeout") return fail("timeout", "识别超时了");
-        return fail("bad_image", "这张照片无法读取，请换一张");
+        if (cfg.backend === "cloud" || !original) {
+          if (typeof console !== "undefined") console.warn("照片无法读取", err && (err.errMsg || err.message || err));
+          return fail("bad_image", "这张照片无法读取，请换一张");
+        }
+        if (typeof console !== "undefined") console.warn("压缩照片失败，改用画布导出", err && (err.errMsg || err.message || err));
+        return sendExported(original, timeoutMs).then(null, function (exportErr) {
+          if (typeof console !== "undefined") console.warn("照片无法读取", exportErr && (exportErr.errMsg || exportErr.message || exportErr));
+          return fail("bad_image", "这张照片无法读取，请换一张");
+        });
       }
     );
   };

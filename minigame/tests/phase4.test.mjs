@@ -476,6 +476,59 @@ test("客户端：超过等待上限时中止请求并返回 timeout", async () 
   assert.equal(wx.aborted, true);
 });
 
+test("客户端：开发者工具读不到临时文件时，用画布导出后再 POST", async () => {
+  const dataUrl = "data:image/jpeg;base64," + JPEG.toString("base64");
+  let drawn = null;
+  const wx = {
+    requests: [],
+    getImageInfo({ fail }) {
+      fail({ errMsg: "getImageInfo:fail file not found" });
+    },
+    getFileSystemManager() {
+      return {
+        readFile({ fail }) {
+          fail({ errMsg: "readFile:fail permission denied" });
+        },
+      };
+    },
+    createImage() {
+      const img = { width: 800, height: 600 };
+      Object.defineProperty(img, "src", {
+        set() {
+          setTimeout(() => img.onload && img.onload(), 0);
+        },
+      });
+      return img;
+    },
+    createCanvas() {
+      return {
+        width: 0,
+        height: 0,
+        getContext() {
+          return {
+            drawImage(_img, _x, _y, w, h) {
+              drawn = [w, h];
+            },
+          };
+        },
+        toDataURL() {
+          return dataUrl;
+        },
+      };
+    },
+    request(o) {
+      wx.requests.push(o);
+      setTimeout(() => o.success({ statusCode: 200, data: { scene: "office", confidence: 0.7, objects: [] } }), 0);
+    },
+  };
+  const out = await recognize.createRecognizer(wx, { endpoint: "http://127.0.0.1:5173/api/scan" })("http://tmp/album.jpg");
+  assert.deepEqual(out, { ok: true, result: { scene: "office", confidence: 0.7, objects: [] } });
+  assert.deepEqual(drawn, [800, 600]);
+  assert.equal(wx.requests.length, 1);
+  assert.equal(wx.requests[0].header["content-type"], "image/jpeg");
+  assert.deepEqual(Buffer.from(wx.requests[0].data), JPEG);
+});
+
 test("客户端：照片读不到 → bad_image；objects 中非外卖类别被丢弃", async () => {
   const wx = makeClientWx();
   const out = await recognize.createRecognizer(wx, {})({ mock: true });
