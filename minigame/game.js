@@ -16,12 +16,16 @@
  * Phase 7：分享与激励视频。
  *   「晒一下」走 wx.shareAppMessage；右上角菜单启用转发 / 朋友圈（朋友圈不能主动拉起）。
  *   「看视频 +1 次」「看视频再试」走 wx.createRewardedVideoAd；只有完整看完才发奖励。
- *   广告位 ID 未配置时提示不可用。本周限定仍是占位。
+ *   广告位 ID 未配置时提示不可用。
  * 晒一下分享图：
  *   结算页 / 已获得宝贝详情页点「晒一下」进入「晒一下」页，用离屏 Canvas 生成分享图
  *   （宝贝形象、捕捉环境、文案「我在……抓到了 SSR 颠车之狼！」、小游戏码位置）。
  *   「发给好友/群」走 wx.shareAppMessage，并把分享图作为 imageUrl；「保存图片到相册」走 wx.saveImageToPhotosAlbum。
  *   正式小游戏码还没有，分享图上是明确标注的占位框。
+ * 本周限定（F10）：
+ *   首页入口显示本周限定宝贝和到下周一 0 点（北京时间）的倒计时，点击进入「本周限定」页。
+ *   每周一 0 点（北京时间）切换。没有云端配置，使用本地已有的限定宝贝和本地排期（src/logic/weekly.js）。
+ *   只做展示：每周限定仍不进入普通扫描的候选。
  *
  * 运行环境：微信小游戏。全局对象 wx；上屏画布由第一次 wx.createCanvas() 返回。
  * 不依赖 DOM / document / localStorage。
@@ -71,6 +75,7 @@
 
   var PRIVACY_KEY = "baos_privacy_ok_v1";
   var STORAGE_RECOVERY_INTERVAL_MS = 500; // 读取失败后重试读取存储的间隔
+  var WEEKLY_REFRESH_INTERVAL_MS = 30 * 1000; // 首页 / 本周限定页倒计时的刷新间隔
 
   var servicesFactory = require("./src/platform/services");
   var data = require("./src/data/creatures");
@@ -83,6 +88,7 @@
   var shareMod = require("./src/platform/share");
   var shareCardMod = require("./src/platform/shareCard");
   var adsMod = require("./src/platform/ads");
+  var weeklyMod = require("./src/logic/weekly");
 
   function sceneLabel(sceneOrEnv) {
     return attr.sceneDisplayLabel(sceneOrEnv) || sceneOrEnv || "";
@@ -275,6 +281,10 @@
     this.shareCard = null; // 当前「晒一下」页的分享图：{ key, status: "pending"|"ready"|"failed", canvas, path, dataUrl, content, reason }
     this.shareToken = 0;
     this.shareSaving = false;
+    this.nowFn = typeof OPTIONS.now === "function" ? OPTIONS.now : function () {
+      return Date.now();
+    };
+    this.weeklyTimer = null;
     this.resize();
     this.bindEvents();
     this.setupShare();
@@ -777,12 +787,16 @@
         if (s.id === "success") this.go({ id: "album", series: s.encounter.creature.series });
         else this.go({ id: "album", series: this.albumSeries });
         return;
-      case "limited":
-        this.showDialog("本周限定入口占位：圣诞牛马（办公室 / SR）。未接通倒计时与云配置。");
+      case "limited": // 首页本周限定
+        this.go({ id: "limited" });
+        return;
+      case "limited-album": // 本周限定页：去百宝册「每周限定」分区
+        this.go({ id: "album", series: "每周限定" });
         return;
       case "back":
         if (s.id === "scan") this.go({ id: "home" });
         else if (s.id === "album") this.go({ id: "home" });
+        else if (s.id === "limited") this.go({ id: "home" });
         else if (s.id === "detail") {
           var dc = data.getCreature(s.creatureId);
           this.go({ id: "album", series: dc ? dc.series : this.albumSeries });
@@ -1402,9 +1416,158 @@
       progress = "";
     }
     this.drawButton("album", "百宝册" + (progress ? "（" + progress + "）" : ""), margin, rowY, half, smallH, "secondary");
-    this.drawButton("limited", "本周限定（占位）", margin + half + gap, rowY, half, smallH, "secondary");
+    this.drawLimitedEntry(margin + half + gap, rowY, half, smallH);
 
     this.text("云开发仍为占位 · 广告需流量主广告位", W / 2, noteY, 11, COLORS.muted);
+  };
+
+  /** 当前时间：与每日次数、百宝册使用同一个可注入的 now */
+  Game.prototype.nowMs = function () {
+    try {
+      var t = Number(this.nowFn());
+      if (isFinite(t)) return t;
+    } catch (e) {
+      /* fallthrough */
+    }
+    return Date.now();
+  };
+
+  Game.prototype.weeklyLimited = function () {
+    return weeklyMod.getWeeklyLimited(this.nowMs());
+  };
+
+  /**
+   * 首页「本周限定」入口：两行显示本周限定宝贝和倒计时（到下周一 0 点，北京时间）。
+   * 记录按钮 label 为两行文字，便于本地验证读取。
+   */
+  Game.prototype.drawLimitedEntry = function (x, y, w, h) {
+    var ctx = this.ctx;
+    var info = this.weeklyLimited();
+    var line1 = "本周限定" + (info.namesText ? " · " + info.namesText : "");
+    var line2 = "还剩 " + info.countdownText;
+    roundRectPath(ctx, x, y, w, h, 14);
+    ctx.fillStyle = COLORS.panel2;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = COLORS.border;
+    ctx.stroke();
+    var size1 = 14;
+    setFont(ctx, size1, true);
+    while (size1 > 10 && ctx.measureText(line1).width > w - 12) {
+      size1 -= 1;
+      setFont(ctx, size1, true);
+    }
+    setFont(ctx, size1, true);
+    this.text(ellipsize(ctx, line1, w - 12), x + w / 2, y + h / 2 - 9, size1, COLORS.text, "center", true);
+    setFont(ctx, 11, false);
+    this.text(ellipsize(ctx, line2, w - 12), x + w / 2, y + h / 2 + 10, 11, COLORS.warn, "center", false);
+    this.buttons.push({ id: "limited", x: x, y: y, w: w, h: h, label: line1 + " / " + line2, disabled: false });
+    this.weeklyEntry = { line1: line1, line2: line2, weekKey: info.weekKey, names: info.names.slice() };
+  };
+
+  /** 「本周限定」页：本周限定宝贝、本周日期范围、倒计时、更新规则。只做展示。 */
+  Game.prototype.renderLimited = function () {
+    var ctx = this.ctx;
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var safeTop = this.screenInfo.safeTop / this.scale;
+    var safeBottom = this.screenInfo.safeBottom / this.scale;
+    var m = 18;
+    var info = this.weeklyLimited();
+    var y0 = safeTop + 30;
+    this.drawBack("← 首页", m, y0);
+    this.text("本周限定", W / 2, y0, 20, COLORS.text, "center", true);
+
+    var btnH = 50;
+    var btnY = H - safeBottom - 24 - btnH;
+    var noteText = "每周限定不进入普通扫描，暂时无法通过扫描获得";
+    var noteY = btnY - 16;
+    var album = this.services.album.loadAlbum();
+
+    var y = y0 + 34;
+    this.text("本周 " + info.weekRangeText, W / 2, y, 14, COLORS.muted);
+    y += 26;
+    this.text("距下次更新还剩 " + info.countdownText, W / 2, y, 18, COLORS.warn, "center", true);
+    y += 24;
+    this.text("下次更新：" + info.nextUpdateText + "（北京时间）", W / 2, y, 12, COLORS.muted);
+    y += 18;
+
+    var list = info.creatures;
+    var bottom = noteY - 14;
+    if (list.length === 0) {
+      this.text("本周暂无限定宝贝", W / 2, (y + bottom) / 2, 16, COLORS.muted);
+    } else {
+      var n = list.length;
+      var gap = 12;
+      var cardW = n === 1 ? 220 : (W - m * 2 - gap * (n - 1)) / n;
+      var textH = n === 1 ? 120 : 96;
+      var artH = Math.max(80, Math.min(n === 1 ? 290 : 200, bottom - y - textH));
+      var artW = artH * 0.75;
+      if (artW > cardW) {
+        artW = cardW;
+        artH = artW / 0.75;
+      }
+      var totalW = n * cardW + (n - 1) * gap;
+      var x0 = (W - totalW) / 2;
+      var artY = y + Math.max(0, (bottom - y - artH - textH) / 2);
+      for (var i = 0; i < n; i++) {
+        var c = list[i];
+        var cx = x0 + i * (cardW + gap) + cardW / 2;
+        this.drawCreature(c, cx - artW / 2, artY, artW, artH, "normal");
+        var ty = artY + artH + 12;
+        if (n === 1) {
+          setFont(ctx, 22, true);
+          var nw = ctx.measureText(c.name).width;
+          setFont(ctx, 13, true);
+          var rw = ctx.measureText(c.rarity).width + 20;
+          var tw = nw + 8 + rw;
+          this.text(c.name, cx - tw / 2, ty + 12, 22, COLORS.text, "left", true);
+          this.rarityBadge(c.rarity, cx - tw / 2 + nw + 8, ty + 12, false);
+          ty += 34;
+          this.text(c.no + " · " + c.series + "系列 · 出没：" + c.scenes.map(sceneLabel).join("/"), cx, ty + 6, 13, COLORS.muted);
+          ty += 22;
+          ty += this.paragraph("「" + c.flavorText + "」", cx, ty, cardW + 60, 15, COLORS.flavor, 22);
+          var owned = album[c.id];
+          this.text(owned ? "已收录 ×" + owned.count : "尚未收录", cx, ty + 8, 13, owned ? COLORS.ok : COLORS.muted);
+          ty += 22;
+          if (c.placeholder) this.badge("占位形象", cx, ty + 8);
+        } else {
+          setFont(ctx, 15, true);
+          this.text(ellipsize(ctx, c.name, cardW), cx, ty + 8, 15, COLORS.text, "center", true);
+          ty += 24;
+          this.rarityBadge(c.rarity, cx - (ctx.measureText(c.rarity).width + 20) / 2, ty + 6, false);
+          ty += 22;
+          this.text(album[c.id] ? "已收录" : "尚未收录", cx, ty + 6, 12, album[c.id] ? COLORS.ok : COLORS.muted);
+        }
+      }
+    }
+
+    this.text(noteText, W / 2, noteY, 11, COLORS.muted);
+    this.drawButton("limited-album", "去百宝册 · 每周限定", m, btnY, W - m * 2, btnH, "secondary");
+    this.weeklyPage = { weekKey: info.weekKey, names: info.names.slice(), countdownText: info.countdownText };
+  };
+
+  /**
+   * 本周限定倒计时：停在首页或本周限定页时定时重绘，倒计时和跨周切换不依赖用户操作。
+   * 离开这两个页面后停止；同一时间最多一个定时器。
+   */
+  Game.prototype.scheduleWeeklyRefresh = function () {
+    var self = this;
+    var id = this.screen && this.screen.id;
+    if (id !== "home" && id !== "limited") return;
+    if (this.weeklyTimer || typeof setTimeout !== "function") return;
+    var t = setTimeout(function () {
+      self.weeklyTimer = null;
+      var cur = self.screen && self.screen.id;
+      if (cur !== "home" && cur !== "limited") return;
+      try {
+        self.render();
+      } catch (e) {
+        if (typeof console !== "undefined") console.warn("weekly refresh error", e);
+      }
+    }, WEEKLY_REFRESH_INTERVAL_MS);
+    if (t && typeof t === "object" && typeof t.unref === "function") t.unref();
+    this.weeklyTimer = t;
   };
 
   Game.prototype.renderPrivacy = function () {
@@ -1927,6 +2090,9 @@
       case "share":
         this.renderShare(sc);
         break;
+      case "limited":
+        this.renderLimited();
+        break;
       default:
         this.screen = { id: "home" };
         this.renderHome();
@@ -1943,6 +2109,7 @@
     this.drawnStorageNotice = this.storageNoticeRect && noticeSt ? String(noticeSt.message || "") : "";
     this.ensureAnimation();
     this.scheduleStorageRecoveryCheck();
+    this.scheduleWeeklyRefresh();
   };
 
   var game = new Game();

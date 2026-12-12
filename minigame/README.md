@@ -40,7 +40,7 @@
 2. 在模拟器里走一遍主流程和失败路径，确认界面、触摸和动画正常。
 3. 用开发者工具的「预览」生成二维码，在真机上测试拍照、相册选图、存储和前后台切换。
 4. 开通微信云开发，部署 `cloudfunctions/scan`，配置模型 Key 的环境变量和云存储权限，然后把识别切到 `cloud` 模式。
-5. 开通流量主，在 `minigame/src/platform/ads.js` 的 `AD_UNIT_ID`（或启动前 `__BAOS_OPTIONS__.ads.adUnitId`）填入激励视频广告位 ID，再用开发者工具 / 真机验证广告能播。本周限定仍是占位。
+5. 开通流量主，在 `minigame/src/platform/ads.js` 的 `AD_UNIT_ID`（或启动前 `__BAOS_OPTIONS__.ads.adUnitId`）填入激励视频广告位 ID，再用开发者工具 / 真机验证广告能播。
 
 ## 本地自动化测试（在开发环境运行，用模拟的微信对象，不调用真实模型）
 
@@ -56,6 +56,8 @@ node minigame/tools/verify-phase5.mjs
 node --test minigame/tests/phase6.test.mjs
 node minigame/tools/verify-phase6.mjs
 node --test minigame/tests/share-ads.test.mjs   # 分享与激励视频（模拟 wx）
+node --test minigame/tests/weekly.test.mjs      # 本周限定：北京时间周一 0 点切换、倒计时、入口展示
+node minigame/tools/verify-weekly.mjs
 cd game && npm run build                # 确认浏览器版仍可构建
 ```
 
@@ -65,7 +67,8 @@ cd game && npm run build                # 确认浏览器版仍可构建
 
 - 没有在微信开发者工具或真机上运行过；`wx` 接口、存储、拍照和网络都是本地模拟。
 - 云函数 `scan` 没有部署到微信云开发。通义模型的请求格式没有真实调用过。
-- 分享与激励视频已接入微信接口（`wx.shareAppMessage` / `wx.createRewardedVideoAd`），但**尚未在微信开发者工具或真机上验证**。广告位 ID 默认未配置，未配置时点击会提示不可用，不会假装看完。朋友圈只能通过右上角菜单分享，游戏内「晒一下」走转发好友/群。本周限定仍是占位。
+- 分享与激励视频已接入微信接口（`wx.shareAppMessage` / `wx.createRewardedVideoAd`），但**尚未在微信开发者工具或真机上验证**。广告位 ID 默认未配置，未配置时点击会提示不可用，不会假装看完。朋友圈只能通过右上角菜单分享，游戏内「晒一下」走转发好友/群。
+- 本周限定（F10）：首页入口显示本周限定宝贝和到下周一 0 点（北京时间）的倒计时，点击进入「本周限定」页；每周一 0 点（北京时间）切换。没有云端配置，使用本地已有的限定宝贝（目前只有圣诞牛马）和 `src/logic/weekly.js` 里的本地排期；未排期的周按周序号在已有限定宝贝中轮换。只做展示，每周限定仍不进入普通扫描的候选，暂时无法通过扫描获得。尚未在微信开发者工具或真机上验证。测试：`node --test minigame/tests/weekly.test.mjs`、`node minigame/tools/verify-weekly.mjs`。
 - 真实广告需要：已认证的小游戏 AppID、开通流量主、在后台创建激励视频广告位，并把广告位 ID 填进 `src/platform/ads.js` 的 `AD_UNIT_ID` 或 `__BAOS_OPTIONS__.ads.adUnitId`。
 - 百宝册里未获得的角色使用通用剪影，没有用各自的轮廓。
 - 详情页中，无图角色的形象里写着「占位美术 · 后续替换」，下方另有「占位形象」标签，与浏览器版一致。

@@ -5,7 +5,7 @@
  * - 跨北京时间日期后每日次数重置（注入可控时间），百宝册保留；回到前台（wx.onShow）后首页刷新次数
  * - 次数上限与浏览器版 game/src/logic/daily.ts 一致
  * - wx 存储写入失败：本次运行扣次 / 收录不丢，界面顶部显示提示条（不静默）
- * - 本周限定仍是占位；分享与激励视频走模拟的微信接口（完整看完才发奖励）
+ * - 本周限定入口显示本周限定宝贝和倒计时（本地排期）；分享与激励视频走模拟的微信接口（完整看完才发奖励）
  * - 主包体积 < 4MB
  *
  * 用法：node minigame/tools/verify-phase5.mjs [截图输出目录]
@@ -536,14 +536,14 @@ try {
   // ================= 5. 分享 / 广告 / 本周限定 =================
   await freshBoot({ baos_privacy_ok_v1: "1" });
   s = await state();
-  check("首页「本周限定（占位）」仍标注占位", s.buttons.some((b) => b.id === "limited" && /占位/.test(b.label)), s.buttons.map((b) => b.label));
+  check("首页「本周限定」入口显示本周限定宝贝和倒计时，不再标注占位", s.buttons.some((b) => b.id === "limited" && /本周限定 · /.test(b.label) && /还剩 /.test(b.label) && !/占位/.test(b.label)), s.buttons.map((b) => b.label));
   check("首页底部注明云开发占位与广告位提示", s.texts.some((t) => /云开发仍为占位/.test(t) && /广告/.test(t)), s.texts);
   check("启动时启用分享菜单", s.shareMenuCalls.length >= 1, s.shareMenuCalls);
   await tap("limited");
   s = await state();
-  check("本周限定弹窗说明未接通", !!s.dialog && /占位/.test(s.dialog) && /未接通/.test(s.dialog), s.dialog);
-  await shot("08-limited-placeholder");
-  await closeDialog();
+  check("点击本周限定进入本周限定页，显示倒计时（不再是占位弹窗）", !s.dialog && s.screen === "limited" && s.texts.some((t) => /^距下次更新还剩 /.test(t)), { screen: s.screen, dialog: s.dialog, texts: s.texts });
+  await shot("08-limited");
+  await tap("back");
   s = await scanAndCatch("subway");
   check("收录成功页「晒一下」不再标注占位", s.buttons.some((b) => b.id === "share" && b.label === "晒一下"), s.buttons.map((b) => b.label));
   await tap("share");

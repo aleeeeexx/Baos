@@ -356,11 +356,12 @@ try {
 
   await tap("limited");
   s = await state();
-  check("首页「本周限定（占位）」点击弹出占位说明，不崩溃", !!s.dialog && /本周限定/.test(s.dialog) && s.screen === "home", s.dialog);
-  await shot("03-home-limited-placeholder");
-  await closeDialog();
+  check("首页「本周限定」点击进入本周限定页，不崩溃", !s.dialog && s.screen === "limited", { screen: s.screen, dialog: s.dialog });
+  check("本周限定页显示本周限定宝贝和倒计时", s.texts.includes("本周限定") && s.texts.includes("圣诞牛马") && s.texts.some((t) => /^距下次更新还剩 /.test(t)), s.texts);
+  await shot("03-home-limited");
+  await tap("back");
   s = await state();
-  check("关闭占位说明后回到首页", !s.dialog && s.screen === "home");
+  check("本周限定页返回后回到首页", !s.dialog && s.screen === "home");
 
   await tap("scan");
   s = await state();
