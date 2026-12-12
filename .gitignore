@@ -1,5 +1,7 @@
 game/node_modules/
 game/dist/
+game/package-lock.json
+project.private.config.json
 .DS_Store
 *.local
 .idea/
