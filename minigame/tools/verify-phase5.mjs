@@ -57,7 +57,7 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
   var P = "wxstore:";
   window.canvas = main;
   window.wx = {
-    createCanvas: function () { created++; if (created === 1) return main; return document.createElement("canvas"); },
+    createCanvas: function () { created++; if (created === 1) return main; var off = document.createElement("canvas"); off.toTempFilePath = function (opts) { setTimeout(function () { if (opts.success) opts.success({ tempFilePath: "wxfile://tmp/baos-share.png" }); }, 10); }; return off; },
     createImage: function () { return new Image(); },
     getSystemInfoSync: function () {
       return {
@@ -548,8 +548,12 @@ try {
   check("收录成功页「晒一下」不再标注占位", s.buttons.some((b) => b.id === "share" && b.label === "晒一下"), s.buttons.map((b) => b.label));
   await tap("share");
   s = await state();
+  check("晒一下进入晒一下页", s.screen === "share" && s.shareCalls.length === 0);
+  await tap("share-send");
+  s = await state();
   check("晒一下调用 wx.shareAppMessage，文案含场景稀有度角色名", !s.dialog && s.shareCalls.length >= 1 && /抓到了/.test(s.shareCalls[0].title), { shareCalls: s.shareCalls, dialog: s.dialog });
   await shot("09-share-real");
+  await tap("back");
   await tap("album");
   for (const sr of creatureData.SERIES_ORDER) {
     await tap("tab:" + sr);

@@ -56,7 +56,7 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
   window.__store = store;
   window.canvas = main;
   window.wx = {
-    createCanvas: function () { created++; if (created === 1) return main; return document.createElement("canvas"); },
+    createCanvas: function () { created++; if (created === 1) return main; var off = document.createElement("canvas"); off.toTempFilePath = function (opts) { setTimeout(function () { if (opts.success) opts.success({ tempFilePath: "wxfile://tmp/baos-share.png" }); }, 10); }; return off; },
     createImage: function () { return new Image(); },
     getSystemInfoSync: function () {
       return {
@@ -420,9 +420,13 @@ try {
 
   await tap("share");
   s = await state();
-  check("收录成功页「晒一下」调用 wx.shareAppMessage，文案含场景/稀有度/角色名", !s.dialog && s.screen === "success" && s.shareCalls.length >= 1 && /抓到了/.test(s.shareCalls[s.shareCalls.length - 1].title) && s.shareCalls[s.shareCalls.length - 1].title.indexOf(caught.rarity) >= 0 && s.shareCalls[s.shareCalls.length - 1].title.indexOf(caught.name) >= 0, { shareCalls: s.shareCalls, dialog: s.dialog });
+  check("收录成功页「晒一下」进入晒一下页，点「发给好友/群」调用 wx.shareAppMessage，文案含场景/稀有度/角色名", s.screen === "share" && s.shareCalls.length === 0);
+  await tap("share-send");
+  s = await state();
+  check("晒一下页「发给好友/群」调用 wx.shareAppMessage，文案含场景/稀有度/角色名", !s.dialog && s.screen === "share" && s.shareCalls.length >= 1 && /抓到了/.test(s.shareCalls[s.shareCalls.length - 1].title) && s.shareCalls[s.shareCalls.length - 1].title.indexOf(caught.rarity) >= 0 && s.shareCalls[s.shareCalls.length - 1].title.indexOf(caught.name) >= 0, { shareCalls: s.shareCalls, dialog: s.dialog });
   await shot("09-success-share");
 
+  await tap("back");
   await tap("album");
   s = await state();
   check("收录成功 → 去百宝册（打开该角色所在系列）", s.screen === "album", { screen: s.screen, series: s.series });
@@ -461,7 +465,11 @@ try {
   await shot("12-detail");
   await tap("share");
   s = await state();
-  check("详情页「晒一下」调用分享，文案含场景/稀有度/角色名", !s.dialog && s.screen === "detail" && s.shareCalls.length >= 2 && /抓到了/.test(s.shareCalls[s.shareCalls.length - 1].title) && s.shareCalls[s.shareCalls.length - 1].title.indexOf(caught.rarity) >= 0 && s.shareCalls[s.shareCalls.length - 1].title.indexOf(caught.name) >= 0, { shareCalls: s.shareCalls.slice(-1), dialog: s.dialog });
+  check("详情页「晒一下」进入晒一下页", s.screen === "share");
+  await tap("share-send");
+  s = await state();
+  check("详情页「晒一下」调用分享，文案含场景/稀有度/角色名", !s.dialog && s.screen === "share" && s.shareCalls.length >= 2 && /抓到了/.test(s.shareCalls[s.shareCalls.length - 1].title) && s.shareCalls[s.shareCalls.length - 1].title.indexOf(caught.rarity) >= 0 && s.shareCalls[s.shareCalls.length - 1].title.indexOf(caught.name) >= 0, { shareCalls: s.shareCalls.slice(-1), dialog: s.dialog });
+  await tap("back");
   await tap("back");
   s = await state();
   check("详情返回 → 百宝册", s.screen === "album");

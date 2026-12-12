@@ -17,6 +17,11 @@
  *   「晒一下」走 wx.shareAppMessage；右上角菜单启用转发 / 朋友圈（朋友圈不能主动拉起）。
  *   「看视频 +1 次」「看视频再试」走 wx.createRewardedVideoAd；只有完整看完才发奖励。
  *   广告位 ID 未配置时提示不可用。本周限定仍是占位。
+ * 晒一下分享图：
+ *   结算页 / 已获得宝贝详情页点「晒一下」进入「晒一下」页，用离屏 Canvas 生成分享图
+ *   （宝贝形象、捕捉环境、文案「我在……抓到了 SSR 颠车之狼！」、小游戏码位置）。
+ *   「发给好友/群」走 wx.shareAppMessage，并把分享图作为 imageUrl；「保存图片到相册」走 wx.saveImageToPhotosAlbum。
+ *   正式小游戏码还没有，分享图上是明确标注的占位框。
  *
  * 运行环境：微信小游戏。全局对象 wx；上屏画布由第一次 wx.createCanvas() 返回。
  * 不依赖 DOM / document / localStorage。
@@ -76,6 +81,7 @@
   var photoMod = require("./src/platform/photo");
   var recognizeMod = require("./src/platform/recognize");
   var shareMod = require("./src/platform/share");
+  var shareCardMod = require("./src/platform/shareCard");
   var adsMod = require("./src/platform/ads");
 
   function sceneLabel(sceneOrEnv) {
@@ -266,6 +272,9 @@
     this.recognizeToken = 0;
     this.animRunning = false;
     this.adWatching = false;
+    this.shareCard = null; // 当前「晒一下」页的分享图：{ key, status: "pending"|"ready"|"failed", canvas, path, dataUrl, content, reason }
+    this.shareToken = 0;
+    this.shareSaving = false;
     this.resize();
     this.bindEvents();
     this.setupShare();
@@ -273,12 +282,24 @@
     this.render();
   }
 
+  /** 可随转发发送的分享图文件：只有导出为临时文件的分享图才算；只有 data URL 时按没有分享图处理。 */
+  Game.prototype.shareCardFilePath = function () {
+    var card = this.shareCard;
+    if (!this.screen || this.screen.id !== "share" || !card || card.status !== "ready") return "";
+    if (!card.path || card.dataUrl || String(card.path).indexOf("data:") === 0) return "";
+    return card.path;
+  };
+
   /** 启用右上角转发 / 朋友圈菜单；「晒一下」按钮另走主动 shareAppMessage。 */
   Game.prototype.setupShare = function () {
     var self = this;
     shareMod.enableShareMenu(getWx(), {
       getShareInfo: function () {
-        return { title: self.currentShareTitle() };
+        var info = { title: self.currentShareTitle() };
+        // 在「晒一下」页且分享图已导出为文件时，右上角转发 / 朋友圈也带上分享图
+        var cardPath = self.shareCardFilePath();
+        if (cardPath) info.imageUrl = cardPath;
+        return info;
       },
     });
   };
@@ -291,6 +312,13 @@
         sceneLabel: sceneLabel(s.encounter.scene),
         rarity: c.rarity,
         name: c.name,
+      });
+    }
+    if (s && s.id === "share" && s.creature) {
+      return shareMod.buildShareTitle({
+        sceneLabel: sceneLabel(s.scene),
+        rarity: s.creature.rarity,
+        name: s.creature.name,
       });
     }
     if (s && s.id === "detail" && s.creatureId) {
@@ -499,6 +527,194 @@
     this.onTouchEnd(e);
   };
 
+  // ---------------- 晒一下：分享图 ----------------
+
+  /** 当前页面可晒的宝贝：结算页是刚收录的；详情页是已获得的宝贝（用首次获得的环境）。任意稀有度都可以晒。 */
+  Game.prototype.shareTarget = function () {
+    var s = this.screen;
+    if (s && s.id === "success" && s.encounter && s.encounter.creature) {
+      return { creature: s.encounter.creature, scene: s.encounter.scene || s.encounter.environment || "" };
+    }
+    if (s && s.id === "detail" && s.creatureId) {
+      var c = data.getCreature(s.creatureId);
+      var entry = this.services.album.loadAlbum()[s.creatureId];
+      if (c && entry) return { creature: c, scene: entry.firstCaughtScene || "" };
+    }
+    return null;
+  };
+
+  Game.prototype.openSharePage = function () {
+    var t = this.shareTarget();
+    if (!t) {
+      this.showDialog("还没有可以晒的宝贝");
+      return;
+    }
+    var from = this.screen;
+    this.go({ id: "share", creature: t.creature, scene: t.scene, from: from });
+    this.prepareShareCard(false);
+  };
+
+  Game.prototype.createOffscreenCanvas = function () {
+    var wx = getWx();
+    // 游戏启动时第一次 wx.createCanvas() 是上屏画布，之后得到的是离屏画布
+    if (wx && typeof wx.createCanvas === "function") return wx.createCanvas();
+    return null;
+  };
+
+  Game.prototype.prepareShareCard = function (force) {
+    var self = this;
+    var s = this.screen;
+    if (!s || s.id !== "share" || !s.creature) return;
+    var key = s.creature.id + "|" + String(s.scene || "");
+    if (!force && this.shareCard && this.shareCard.key === key && this.shareCard.status !== "failed") return;
+    this.shareToken += 1;
+    var token = this.shareToken;
+    var card = { key: key, status: "pending" };
+    this.shareCard = card;
+    var img = this.images[s.creature.id];
+    var loaded = img && img.__loaded && img.width > 0 ? img : null;
+    this.render();
+    shareCardMod.generateShareCard(
+      {
+        wx: getWx(),
+        createCanvas: function () {
+          return self.createOffscreenCanvas();
+        },
+        creature: s.creature,
+        sceneLabel: sceneLabel(s.scene),
+        image: loaded,
+      },
+      function (r) {
+        if (token !== self.shareToken) return;
+        if (r.ok) {
+          card.status = "ready";
+          card.canvas = r.canvas;
+          card.path = r.path;
+          card.dataUrl = !!r.dataUrl;
+          card.content = r.content;
+        } else {
+          card.status = "failed";
+          card.canvas = r.canvas || null;
+          card.content = r.content || null;
+          card.reason = r.reason || "分享图生成失败";
+        }
+        self.render();
+      }
+    );
+  };
+
+  /** 「发给好友/群」：wx.shareAppMessage，分享图已导出为文件时作为 imageUrl 带上。 */
+  Game.prototype.sendShareCard = function () {
+    var s = this.screen;
+    if (!s || s.id !== "share") return;
+    var card = this.shareCard;
+    if (!card || card.status === "pending") {
+      this.showDialog("分享图正在生成，请稍后再试");
+      return;
+    }
+    var payload = { title: this.currentShareTitle() };
+    var cardPath = this.shareCardFilePath();
+    if (cardPath) payload.imageUrl = cardPath;
+    var result = shareMod.shareAppMessage(getWx(), payload);
+    if (!result.ok) {
+      this.showDialog(result.reason || "分享失败，请稍后再试");
+      return;
+    }
+    if (!payload.imageUrl) {
+      // 已调起转发，但没能带上分享图：明确告知，不假装带了图
+      this.showDialog("已调起转发，但分享图未能生成或导出，本次转发只带了文字" + (cardPath === "" && card.status === "ready" && card.dataUrl ? "（当前环境无法导出可发送的图片文件）" : "") + "。");
+    }
+    // 调起成功时由微信弹出转发面板，这里不提示「已分享」
+  };
+
+  /** 「保存图片到相册」：只有系统回调成功才提示已保存。 */
+  Game.prototype.saveShareCard = function () {
+    var self = this;
+    var s = this.screen;
+    if (!s || s.id !== "share" || this.shareSaving) return;
+    var card = this.shareCard;
+    if (!card || card.status === "pending") {
+      this.showDialog("分享图正在生成，请稍后再试");
+      return;
+    }
+    if (card.status !== "ready" || !card.path) {
+      this.showDialog((card.reason || "分享图生成失败") + "，图片未保存");
+      return;
+    }
+    this.shareSaving = true;
+    shareMod.saveImageToAlbum(getWx(), card.dataUrl ? null : card.path, function (r) {
+      self.shareSaving = false;
+      if (r.ok) self.showDialog("已保存到相册。朋友圈不能在游戏里直接分享，可以打开微信朋友圈，从相册选择这张图发布");
+      else if (card.dataUrl) self.showDialog("当前环境无法导出可保存的图片文件，图片未保存");
+      else self.showDialog(r.reason || "保存到相册失败，图片未保存");
+    });
+  };
+
+  Game.prototype.renderShare = function (s) {
+    var ctx = this.ctx;
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var safeTop = this.screenInfo.safeTop / this.scale;
+    var safeBottom = this.screenInfo.safeBottom / this.scale;
+    var m = 18;
+    var y0 = safeTop + 30;
+    var fromDetail = s.from && s.from.id === "detail";
+    this.drawBack(fromDetail ? "← 宝贝详情" : "← 返回", m, y0);
+    this.text("晒一下", W / 2, y0, 20, COLORS.text, "center", true);
+
+    var btnH = 50;
+    var hintH = 40;
+    var bottom = H - safeBottom - 14;
+    var saveY = bottom - btnH;
+    var sendY = saveY - 10 - btnH;
+    var hintY = sendY - 8 - hintH;
+
+    var card = this.shareCard;
+    var top = y0 + 26;
+    var availH = hintY - 8 - top;
+    var previewH = Math.max(160, availH);
+    var previewW = previewH * (shareCardMod.CARD_WIDTH / shareCardMod.CARD_HEIGHT);
+    if (previewW > W - m * 2) {
+      previewW = W - m * 2;
+      previewH = previewW * (shareCardMod.CARD_HEIGHT / shareCardMod.CARD_WIDTH);
+    }
+    var px = (W - previewW) / 2;
+    var py = top + Math.max(0, (availH - previewH) / 2);
+    var status = card ? card.status : "pending";
+    if (card && card.canvas && (status === "ready" || (status === "failed" && card.content))) {
+      try {
+        ctx.drawImage(card.canvas, px, py, previewW, previewH);
+      } catch (e) {
+        status = "failed";
+      }
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = COLORS.border;
+      ctx.strokeRect(px, py, previewW, previewH);
+    } else {
+      roundRectPath(ctx, px, py, previewW, previewH, 14);
+      ctx.fillStyle = COLORS.panel;
+      ctx.fill();
+      this.text(status === "failed" ? "分享图生成失败" : "分享图生成中…", W / 2, py + previewH / 2, 15, COLORS.muted);
+    }
+    this.sharePreviewRect = { x: px, y: py, w: previewW, h: previewH, status: status };
+
+    var hint;
+    if (status === "failed") hint = (card && card.reason ? card.reason : "分享图生成失败") + "。可以点「重新生成」";
+    else if (status === "pending") hint = "分享图生成中…";
+    else hint = "朋友圈不能在游戏里直接分享\n保存图片到相册后，可自己发朋友圈";
+    this.paragraph(hint, W / 2, hintY, W - m * 2, 12, status === "failed" ? COLORS.warn : COLORS.muted, 18);
+
+    var ready = status === "ready";
+    if (status === "failed") {
+      var half = (W - m * 2 - 10) / 2;
+      this.drawButton("share-retry", "重新生成", m, sendY, half, btnH, "secondary");
+      this.drawButton("share-send", "发给好友/群", m + half + 10, sendY, half, btnH, "primary", { size: 16 });
+    } else {
+      this.drawButton("share-send", "发给好友/群", m, sendY, W - m * 2, btnH, "primary", { disabled: !ready });
+    }
+    this.drawButton("share-save", "保存图片到相册", m, saveY, W - m * 2, btnH, "secondary", { disabled: !ready });
+  };
+
   // ---------------- 导航与流程（对照 main.ts） ----------------
 
   Game.prototype.go = function (next) {
@@ -570,6 +786,8 @@
         else if (s.id === "detail") {
           var dc = data.getCreature(s.creatureId);
           this.go({ id: "album", series: dc ? dc.series : this.albumSeries });
+        } else if (s.id === "share") {
+          this.go(s.from || { id: "home" });
         }
         return;
       case "camera":
@@ -611,12 +829,20 @@
         this.stopCatch();
         return;
       case "share": {
-        var shareTitle = this.currentShareTitle();
-        var shareResult = shareMod.shareAppMessage(getWx(), { title: shareTitle });
-        if (!shareResult.ok) {
-          this.showDialog(shareResult.reason || "分享失败，请稍后再试");
-        }
-        // 调起成功时由微信弹出转发面板，这里不再假装「已分享」
+        // 结算页 / 详情页「晒一下」：进入「晒一下」页并生成分享图
+        this.openSharePage();
+        return;
+      }
+      case "share-send": {
+        this.sendShareCard();
+        return;
+      }
+      case "share-save": {
+        this.saveShareCard();
+        return;
+      }
+      case "share-retry": {
+        if (s.id === "share") this.prepareShareCard(true);
         return;
       }
       case "again":
@@ -1697,6 +1923,9 @@
         break;
       case "detail":
         this.renderDetail(sc.creatureId);
+        break;
+      case "share":
+        this.renderShare(sc);
         break;
       default:
         this.screen = { id: "home" };

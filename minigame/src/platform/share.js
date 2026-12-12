@@ -99,8 +99,119 @@ function shareAppMessage(wxObj, payload) {
   }
 }
 
+
+function errText(err) {
+  if (!err) return "";
+  if (typeof err === "string") return err;
+  return String(err.errMsg || err.message || "");
+}
+
+function isAuthDenied(err) {
+  var t = errText(err).toLowerCase();
+  return /auth\s*deny|auth denied|authorize|permission|privacy|denied|拒绝/.test(t);
+}
+
+/**
+ * 保存分享图到相册（wx.saveImageToPhotosAlbum）。
+ * done({ ok, reason?, denied?, unsupported? })：
+ *   - 只有 success 回调才算 ok；
+ *   - 接口不存在、没有图片文件、图片只是 data URL、用户拒绝相册权限、其它失败，都返回 ok: false 并给出明确原因。
+ */
+function saveImageToAlbum(wxObj, filePath, done) {
+  var finished = false;
+  function finish(r) {
+    if (finished) return;
+    finished = true;
+    done(r);
+  }
+  if (!wxObj || typeof wxObj.saveImageToPhotosAlbum !== "function") {
+    finish({ ok: false, unsupported: true, reason: "当前环境不支持保存到相册，图片未保存。请在微信小游戏中打开后再试" });
+    return;
+  }
+  if (!filePath || typeof filePath !== "string" || filePath.indexOf("data:") === 0) {
+    finish({ ok: false, reason: "分享图文件不可用，图片未保存" });
+    return;
+  }
+  function doSave() {
+    try {
+      wxObj.saveImageToPhotosAlbum({
+        filePath: filePath,
+        success: function () {
+          finish({ ok: true });
+        },
+        fail: function (err) {
+          if (isAuthDenied(err)) {
+            finish({
+              ok: false,
+              denied: true,
+              reason: "没有相册权限，图片未保存。请在微信的设置中允许保存到相册后重试",
+            });
+          } else {
+            finish({ ok: false, reason: "保存到相册失败，图片未保存，请稍后再试" });
+          }
+        },
+      });
+    } catch (e) {
+      finish({ ok: false, reason: "保存到相册失败，图片未保存，请稍后再试" });
+    }
+  }
+  // 之前拒绝过相册权限时，系统不会再弹授权框，先查设置并引导去设置页开启
+  if (typeof wxObj.getSetting === "function") {
+    try {
+      wxObj.getSetting({
+        success: function (res) {
+          var auth = (res && res.authSetting) || {};
+          if (auth["scope.writePhotosAlbum"] === false) {
+            if (typeof wxObj.openSetting === "function") {
+              try {
+                wxObj.openSetting({
+                  success: function (r2) {
+                    var a2 = (r2 && r2.authSetting) || {};
+                    if (a2["scope.writePhotosAlbum"]) doSave();
+                    else
+                      finish({
+                        ok: false,
+                        denied: true,
+                        reason: "没有相册权限，图片未保存。请在微信的设置中允许保存到相册后重试",
+                      });
+                  },
+                  fail: function () {
+                    finish({
+                      ok: false,
+                      denied: true,
+                      reason: "没有相册权限，图片未保存。请在微信的设置中允许保存到相册后重试",
+                    });
+                  },
+                });
+                return;
+              } catch (e) {
+                /* fallthrough */
+              }
+            }
+            finish({
+              ok: false,
+              denied: true,
+              reason: "没有相册权限，图片未保存。请在微信的设置中允许保存到相册后重试",
+            });
+            return;
+          }
+          doSave();
+        },
+        fail: function () {
+          doSave();
+        },
+      });
+      return;
+    } catch (e) {
+      /* fallthrough */
+    }
+  }
+  doSave();
+}
+
 module.exports = {
   buildShareTitle: buildShareTitle,
   enableShareMenu: enableShareMenu,
   shareAppMessage: shareAppMessage,
+  saveImageToAlbum: saveImageToAlbum,
 };
