@@ -5,7 +5,7 @@
  * - 跨北京时间日期后每日次数重置（注入可控时间），百宝册保留；回到前台（wx.onShow）后首页刷新次数
  * - 次数上限与浏览器版 game/src/logic/daily.ts 一致
  * - wx 存储写入失败：本次运行扣次 / 收录不丢，界面顶部显示提示条（不静默）
- * - 分享、激励视频、本周限定仍是占位，界面标注「占位」/「未接通」
+ * - 本周限定仍是占位；分享与激励视频走模拟的微信接口
  * - 主包体积 < 4MB
  *
  * 用法：node minigame/tools/verify-phase6.mjs [截图输出目录]
@@ -73,6 +73,57 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
     onTouchEnd: function (cb) { handlers.end.push(cb); },
     onWindowResize: function (cb) { handlers.resize.push(cb); },
     onShow: function (cb) { handlers.show.push(cb); },
+
+    shareAppMessage: function (opts) {
+      window.__shareCalls = window.__shareCalls || [];
+      window.__shareCalls.push(opts || {});
+    },
+    showShareMenu: function (opts) {
+      window.__shareMenuCalls = window.__shareMenuCalls || [];
+      window.__shareMenuCalls.push(opts || {});
+    },
+    onShareAppMessage: function (cb) { window.__onShareAppMessage = cb; },
+    onShareTimeline: function (cb) { window.__onShareTimeline = cb; },
+    createRewardedVideoAd: function (opts) {
+      window.__adCreates = window.__adCreates || [];
+      window.__adCreates.push(opts || {});
+      if (window.__rewardedAdSingleton) return window.__rewardedAdSingleton;
+      var closeHandlers = [];
+      var errorHandlers = [];
+      var ad = {
+        onClose: function (cb) { if (typeof cb === "function") closeHandlers.push(cb); },
+        offClose: function (cb) { closeHandlers = closeHandlers.filter(function (x) { return x !== cb; }); },
+        onError: function (cb) { if (typeof cb === "function") errorHandlers.push(cb); },
+        offError: function (cb) { errorHandlers = errorHandlers.filter(function (x) { return x !== cb; }); },
+        onLoad: function () {},
+        load: function () { return Promise.resolve(); },
+        show: function () {
+          var behavior = window.__adBehavior || { kind: "ended" };
+          if (behavior.kind === "failShow") {
+            return Promise.reject({ errMsg: "show:fail", errCode: 1004 });
+          }
+          if (behavior.kind === "failLoad") {
+            setTimeout(function () {
+              errorHandlers.slice().forEach(function (cb) { cb({ errMsg: "load:fail" }); });
+            }, 0);
+            return Promise.reject({ errMsg: "load:fail" });
+          }
+          return new Promise(function (resolve) {
+            resolve();
+            setTimeout(function () {
+              var res;
+              if (behavior.kind === "old") res = undefined;
+              else if (behavior.kind === "close") res = { isEnded: false };
+              else res = { isEnded: true };
+              closeHandlers.slice().forEach(function (cb) { cb(res); });
+            }, behavior.delay == null ? 30 : behavior.delay);
+          });
+        }
+      };
+      window.__rewardedAdSingleton = ad;
+      return ad;
+    },
+
     // 模拟微信本地存储：持久化在浏览器 localStorage 中，刷新页面后仍在
     getStorageSync: function (k) {
       if (localStorage.getItem("__failReads") === "1") throw new Error("getStorageSync:fail");
@@ -94,6 +145,7 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
   };
   window.__mockPlan = { kind: "scene", scene: "subway", delay: 200 };
   window.__BAOS_OPTIONS__ = {
+    ads: { adUnitId: "test-rewarded-ad-unit" },
     now: function () { var v = localStorage.getItem("__nowMs"); return v ? Number(v) : Date.now(); },
     recognizer: function () {
       var plan = Object.assign({}, window.__mockPlan);
@@ -190,6 +242,9 @@ const state = () =>
       fills: (window.__fills || []).slice(),
       storageStatus: g.storageStatus(),
       store: window.wx.__dump(),
+      shareCalls: window.__shareCalls ? window.__shareCalls.slice() : [],
+      shareMenuCalls: window.__shareMenuCalls ? window.__shareMenuCalls.slice() : [],
+      adCreates: window.__adCreates ? window.__adCreates.slice() : [],
       errors: window.__errors.slice(),
     };
   });
@@ -428,11 +483,10 @@ try {
   await waitScreen("flee");
   await tap("retry");
   s = await state();
-  check("逃走页「看视频再试（占位）」：提示框显示期间停在逃走页，底下没有开始捕捉", !!s.dialog && /激励视频/.test(s.dialog) && s.screen === "flee", { dialog: s.dialog, screen: s.screen });
-  await shot("13-flee-ad-retry-dialog");
-  await tap("dialog-ok", true);
+  await sleep(120);
   s = await state();
-  check("关闭提示框后才回到捕捉（同一只），广告再试计 1 次", !s.dialog && s.screen === "catch" && s.encounter.id === fled.id && s.daily.adRetryUsed === 1, { screen: s.screen, daily: s.daily });
+  check("逃走页「看视频再试」：完整看完后回到捕捉，广告再试计 1 次", !s.dialog && s.screen === "catch" && s.encounter.id === fled.id && s.daily.adRetryUsed === 1, { screen: s.screen, daily: s.daily, dialog: s.dialog });
+  await shot("13-flee-ad-retry");
   await shot("14-after-ad-retry-catch");
   await stopCatchWhen(false);
   await waitScreen("flee");
@@ -507,7 +561,7 @@ try {
   await shot("18-merged-over-limit-home");
   await tap("scan");
   s = await state();
-  check("恢复合并后：再点扫描不会进入扫描页，提示广告加次（占位）或上限", s.screen === "home" && !!s.dialog, { screen: s.screen, dialog: s.dialog });
+  check("恢复合并后：再点扫描不会进入扫描页，提示广告结果或上限", s.screen === "home" && !!s.dialog, { screen: s.screen, dialog: s.dialog });
   await closeDialog();
 
   // ================= 6. 读取恢复后提示条 / 隐私说明自动消失（不替用户点击或重绘） =================

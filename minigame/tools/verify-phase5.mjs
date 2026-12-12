@@ -5,7 +5,7 @@
  * - 跨北京时间日期后每日次数重置（注入可控时间），百宝册保留；回到前台（wx.onShow）后首页刷新次数
  * - 次数上限与浏览器版 game/src/logic/daily.ts 一致
  * - wx 存储写入失败：本次运行扣次 / 收录不丢，界面顶部显示提示条（不静默）
- * - 分享、激励视频、本周限定仍是占位，界面标注「占位」/「未接通」
+ * - 本周限定仍是占位；分享与激励视频走模拟的微信接口（完整看完才发奖励）
  * - 主包体积 < 4MB
  *
  * 用法：node minigame/tools/verify-phase5.mjs [截图输出目录]
@@ -73,6 +73,57 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
     onTouchEnd: function (cb) { handlers.end.push(cb); },
     onWindowResize: function (cb) { handlers.resize.push(cb); },
     onShow: function (cb) { handlers.show.push(cb); },
+
+    shareAppMessage: function (opts) {
+      window.__shareCalls = window.__shareCalls || [];
+      window.__shareCalls.push(opts || {});
+    },
+    showShareMenu: function (opts) {
+      window.__shareMenuCalls = window.__shareMenuCalls || [];
+      window.__shareMenuCalls.push(opts || {});
+    },
+    onShareAppMessage: function (cb) { window.__onShareAppMessage = cb; },
+    onShareTimeline: function (cb) { window.__onShareTimeline = cb; },
+    createRewardedVideoAd: function (opts) {
+      window.__adCreates = window.__adCreates || [];
+      window.__adCreates.push(opts || {});
+      if (window.__rewardedAdSingleton) return window.__rewardedAdSingleton;
+      var closeHandlers = [];
+      var errorHandlers = [];
+      var ad = {
+        onClose: function (cb) { if (typeof cb === "function") closeHandlers.push(cb); },
+        offClose: function (cb) { closeHandlers = closeHandlers.filter(function (x) { return x !== cb; }); },
+        onError: function (cb) { if (typeof cb === "function") errorHandlers.push(cb); },
+        offError: function (cb) { errorHandlers = errorHandlers.filter(function (x) { return x !== cb; }); },
+        onLoad: function () {},
+        load: function () { return Promise.resolve(); },
+        show: function () {
+          var behavior = window.__adBehavior || { kind: "ended" };
+          if (behavior.kind === "failShow") {
+            return Promise.reject({ errMsg: "show:fail", errCode: 1004 });
+          }
+          if (behavior.kind === "failLoad") {
+            setTimeout(function () {
+              errorHandlers.slice().forEach(function (cb) { cb({ errMsg: "load:fail" }); });
+            }, 0);
+            return Promise.reject({ errMsg: "load:fail" });
+          }
+          return new Promise(function (resolve) {
+            resolve();
+            setTimeout(function () {
+              var res;
+              if (behavior.kind === "old") res = undefined;
+              else if (behavior.kind === "close") res = { isEnded: false };
+              else res = { isEnded: true };
+              closeHandlers.slice().forEach(function (cb) { cb(res); });
+            }, behavior.delay == null ? 30 : behavior.delay);
+          });
+        }
+      };
+      window.__rewardedAdSingleton = ad;
+      return ad;
+    },
+
     // 模拟微信本地存储：持久化在浏览器 localStorage 中，刷新页面后仍在
     getStorageSync: function (k) { var v = localStorage.getItem(P + k); return v === null ? "" : v; },
     setStorageSync: function (k, v) {
@@ -91,6 +142,7 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
   };
   window.__mockPlan = { kind: "scene", scene: "subway", delay: 200 };
   window.__BAOS_OPTIONS__ = {
+    ads: { adUnitId: "test-rewarded-ad-unit" },
     now: function () { var v = localStorage.getItem("__nowMs"); return v ? Number(v) : Date.now(); },
     recognizer: function () {
       var plan = Object.assign({}, window.__mockPlan);
@@ -173,6 +225,9 @@ const state = () =>
       privacy: g.privacyVisible(),
       storageStatus: g.storageStatus(),
       store: window.wx.__dump(),
+      shareCalls: window.__shareCalls ? window.__shareCalls.slice() : [],
+      shareMenuCalls: window.__shareMenuCalls ? window.__shareMenuCalls.slice() : [],
+      adCreates: window.__adCreates ? window.__adCreates.slice() : [],
       errors: window.__errors.slice(),
     };
   });
@@ -392,13 +447,14 @@ try {
     await tap("home");
   }
   s = await state();
-  check(`免费 ${bc.FREE_SCANS} 次用完后剩余 0，首页按钮变为「看视频 +1 次（占位）」`, s.remaining === 0 && s.buttons.some((b) => b.id === "scan" && /看视频 \+1 次（占位）/.test(b.label)), { remaining: s.remaining, buttons: s.buttons.map((b) => b.label) });
+  check(`免费 ${bc.FREE_SCANS} 次用完后剩余 0，首页按钮变为「看视频 +1 次」`, s.remaining === 0 && s.buttons.some((b) => b.id === "scan" && b.label === "看视频 +1 次"), { remaining: s.remaining, buttons: s.buttons.map((b) => b.label) });
   let granted = 0;
   let grantOk = true;
   for (let i = 0; i < bc.AD_SCANS_CAP; i++) {
     await tap("scan");
+    await sleep(120);
     s = await state();
-    if (s.dialog && /已模拟观看激励视频，\+1 次扫描/.test(s.dialog)) granted++;
+    if (s.dialog && /已获得 \+1 次扫描/.test(s.dialog)) granted++;
     await closeDialog();
     if (s.remaining !== 1) grantOk = false;
     await tap("scan");
@@ -407,7 +463,7 @@ try {
     await waitScreen("unknown");
     await tap("home");
   }
-  check(`广告加次每次 +1，共可加 ${bc.AD_SCANS_CAP} 次（提示为模拟观看）`, granted === bc.AD_SCANS_CAP && grantOk, { granted });
+  check(`广告加次每次 +1，共可加 ${bc.AD_SCANS_CAP} 次（完整看完才发放）`, granted === bc.AD_SCANS_CAP && grantOk, { granted });
   await tap("scan");
   s = await state();
   check(`广告加次达到上限 ${bc.AD_SCANS_CAP} 次后再点提示已达上限`, !!s.dialog && /已达上限/.test(s.dialog) && s.remaining === 0, { dialog: s.dialog });
@@ -428,13 +484,14 @@ try {
     retryLabels.push(b.label + (b.disabled ? "（不可点）" : ""));
     if (b.disabled) break;
     await tap("retry");
-    await closeDialog();
+    await sleep(120);
+    if ((await state()).dialog) await closeDialog();
     if ((await state()).screen !== "catch") break;
     await stopCatchWhen(false);
     await waitScreen("flee");
   }
   const freeCount = retryLabels.filter((l) => l === "再试一次（今日免费）").length;
-  const adCount = retryLabels.filter((l) => l === "看视频再试（占位）").length;
+  const adCount = retryLabels.filter((l) => l === "看视频再试").length;
   check(`逃走后再试：免费 ${bc.FREE_RETRY} 次、看视频再试 ${bc.AD_RETRY_CAP} 次，之后「今日再试已用完」`, freeCount === bc.FREE_RETRY && adCount === bc.AD_RETRY_CAP && /今日再试已用完/.test(retryLabels[retryLabels.length - 1]), retryLabels);
   await reenter();
   await tap("scan");
@@ -476,23 +533,23 @@ try {
   s = await state();
   check("存储恢复并补写后重新进入：百宝册和次数仍在（剩余 2）", s.album[caught3.id] && s.album[caught3.id].count === 2 && s.remaining === 2, { album: s.album, remaining: s.remaining });
 
-  // ================= 5. 占位能力 =================
+  // ================= 5. 分享 / 广告 / 本周限定 =================
   await freshBoot({ baos_privacy_ok_v1: "1" });
   s = await state();
-  check("首页「本周限定（占位）」标注占位", s.buttons.some((b) => b.id === "limited" && /占位/.test(b.label)), s.buttons.map((b) => b.label));
-  check("首页底部注明「广告 / 云开发为占位」", s.texts.some((t) => /广告 \/ 云开发为占位/.test(t)), s.texts);
+  check("首页「本周限定（占位）」仍标注占位", s.buttons.some((b) => b.id === "limited" && /占位/.test(b.label)), s.buttons.map((b) => b.label));
+  check("首页底部注明云开发占位与广告位提示", s.texts.some((t) => /云开发仍为占位/.test(t) && /广告/.test(t)), s.texts);
+  check("启动时启用分享菜单", s.shareMenuCalls.length >= 1, s.shareMenuCalls);
   await tap("limited");
   s = await state();
   check("本周限定弹窗说明未接通", !!s.dialog && /占位/.test(s.dialog) && /未接通/.test(s.dialog), s.dialog);
   await shot("08-limited-placeholder");
   await closeDialog();
   s = await scanAndCatch("subway");
-  check("收录成功页「晒一下（占位）」标注占位", s.buttons.some((b) => b.id === "share" && /占位/.test(b.label)), s.buttons.map((b) => b.label));
+  check("收录成功页「晒一下」不再标注占位", s.buttons.some((b) => b.id === "share" && b.label === "晒一下"), s.buttons.map((b) => b.label));
   await tap("share");
   s = await state();
-  check("晒一下弹窗说明未接通微信分享", !!s.dialog && /占位/.test(s.dialog) && /未接通微信分享/.test(s.dialog), s.dialog);
-  await shot("09-share-placeholder");
-  await closeDialog();
+  check("晒一下调用 wx.shareAppMessage，文案含场景稀有度角色名", !s.dialog && s.shareCalls.length >= 1 && /抓到了/.test(s.shareCalls[0].title), { shareCalls: s.shareCalls, dialog: s.dialog });
+  await shot("09-share-real");
   await tap("album");
   for (const sr of creatureData.SERIES_ORDER) {
     await tap("tab:" + sr);
@@ -501,17 +558,17 @@ try {
   const cellId = (await state()).buttons.find((b) => b.id.startsWith("cell:")).id;
   await tap(cellId);
   s = await state();
-  check("详情页「晒一下（占位）」标注占位", s.screen === "detail" && s.buttons.some((b) => b.id === "share" && /占位/.test(b.label)), { screen: s.screen, buttons: s.buttons.map((b) => b.label) });
+  check("详情页「晒一下」不再标注占位", s.screen === "detail" && s.buttons.some((b) => b.id === "share" && b.label === "晒一下"), { screen: s.screen, buttons: s.buttons.map((b) => b.label) });
 
-  const miniFiles = [];
-  const walk = (d) => { for (const n of fs.readdirSync(d)) { const p = path.join(d, n); if (fs.statSync(p).isDirectory()) walk(p); else miniFiles.push(p); } };
-  walk(MINIGAME);
+  const runtimeJs = [];
+  const walkRt = (d) => { for (const n of fs.readdirSync(d)) { const p = path.join(d, n); if (fs.statSync(p).isDirectory()) { if (!/\/(tests|tools)$/.test(p)) walkRt(p); } else if (/\.js$/.test(p) && !/\/(tests|tools)\//.test(p)) runtimeJs.push(p); } };
+  walkRt(MINIGAME);
   const claims = [];
-  for (const f of miniFiles.filter((f) => /\.(js|json)$/.test(f))) {
+  for (const f of runtimeJs) {
     const txt = fs.readFileSync(f, "utf8");
     for (const kw of ["shareAppMessage", "createRewardedVideoAd", "onShareAppMessage", "showShareMenu"]) if (txt.includes(kw)) claims.push([path.relative(MINIGAME, f), kw]);
   }
-  check("小游戏代码没有调用微信分享 / 激励视频接口（仍是占位）", claims.length === 0, claims);
+  check("小游戏运行时代码已接入微信分享 / 激励视频接口", claims.length >= 4, claims);
 
   // ================= 6. 主包体积 =================
   const all = dirSize(MINIGAME);

@@ -201,11 +201,11 @@ function createDaily(options) {
     return true;
   }
 
-  /** 占位：假装看完激励视频 +1 扫描 */
+  /** 完整观看激励视频后 +1 扫描（由广告模块在看完后调用） */
   function grantAdScan() {
     var s = loadDaily();
     if (s.adGranted >= AD_SCANS_CAP) {
-      return { ok: false, reason: "今日广告加次已达上限（占位，未接通微信广告）" };
+      return { ok: false, reason: "今日广告加次已达上限" };
     }
     s.adGranted += 1;
     saveDaily(s);
@@ -216,7 +216,7 @@ function createDaily(options) {
     var s = loadDaily();
     if (s.freeRetryUsed < FREE_RETRY) return { ok: true, kind: "free" };
     if (s.adRetryUsed < AD_RETRY_CAP) return { ok: true, kind: "ad" };
-    return { ok: false, kind: "none", reason: "今日再试次数已用完（占位）" };
+    return { ok: false, kind: "none", reason: "今日再试次数已用完" };
   }
 
   function consumeRetry(kind) {

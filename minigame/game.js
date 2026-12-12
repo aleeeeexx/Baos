@@ -13,14 +13,18 @@
  * Phase 5：存储、次数与占位能力收口。
  *   存储写入失败时，本次运行继续使用刚写入的值，并在界面顶部显示提示条（不再静默退回内存）。
  *   回到前台（wx.onShow）时重新读取每日次数，跨北京时间日期后自动重置。
- *   分享、激励视频、本周限定仍是占位，界面标注「占位」/「未接通」。
+ * Phase 7：分享与激励视频。
+ *   「晒一下」走 wx.shareAppMessage；右上角菜单启用转发 / 朋友圈（朋友圈不能主动拉起）。
+ *   「看视频 +1 次」「看视频再试」走 wx.createRewardedVideoAd；只有完整看完才发奖励。
+ *   广告位 ID 未配置时提示不可用。本周限定仍是占位。
  *
  * 运行环境：微信小游戏。全局对象 wx；上屏画布由第一次 wx.createCanvas() 返回。
  * 不依赖 DOM / document / localStorage。
  *
  * 注入方式（供本地验证脚本 / Phase 4 接入真实识别）：
- *   - 启动前设置 globalThis.__BAOS_OPTIONS__ = { recognizer, picker, storage, now, rng, scan }
+ *   - 启动前设置 globalThis.__BAOS_OPTIONS__ = { recognizer, picker, storage, now, rng, scan, ads }
  *   scan: { backend: "local" | "cloud", endpoint, timeoutMs, cloudEnv }，见 src/platform/recognize.js
+ *   ads: { adUnitId }，见 src/platform/ads.js；未配置时激励视频提示不可用
  *   - 或启动后调用 globalThis.__BAOS_GAME__.setRecognizer(fn) / setPicker(fn)
  *   recognizer(photo, source) -> Promise<outcome> | outcome
  *     outcome 形状与浏览器版一致：{ ok: true, result: { scene, confidence, objects } } 或 { ok: false, reason, message }
@@ -67,8 +71,11 @@
   var data = require("./src/data/creatures");
   var dailyLimits = require("./src/logic/daily").DAILY_LIMITS;
   var FREE_SCANS = dailyLimits.FREE_SCANS;
+  var AD_SCANS_CAP = dailyLimits.AD_SCANS_CAP;
   var photoMod = require("./src/platform/photo");
   var recognizeMod = require("./src/platform/recognize");
+  var shareMod = require("./src/platform/share");
+  var adsMod = require("./src/platform/ads");
 
   var OPTIONS = global.__BAOS_OPTIONS__ || {};
 
@@ -249,14 +256,65 @@
     this.recognizer = OPTIONS.recognizer || runDefaultRecognizer;
     this.picker = OPTIONS.picker || defaultPicker;
     this.rng = OPTIONS.rng || undefined;
+    this.adsOptions = (OPTIONS.ads && typeof OPTIONS.ads === "object") ? OPTIONS.ads : {};
     this.images = {};
     this.recognizeToken = 0;
     this.animRunning = false;
+    this.adWatching = false;
     this.resize();
     this.bindEvents();
+    this.setupShare();
     this.loadImages();
     this.render();
   }
+
+  /** 启用右上角转发 / 朋友圈菜单；「晒一下」按钮另走主动 shareAppMessage。 */
+  Game.prototype.setupShare = function () {
+    var self = this;
+    shareMod.enableShareMenu(getWx(), {
+      getShareInfo: function () {
+        return { title: self.currentShareTitle() };
+      },
+    });
+  };
+
+  Game.prototype.currentShareTitle = function () {
+    var s = this.screen;
+    if (s && s.id === "success" && s.encounter && s.encounter.creature) {
+      var c = s.encounter.creature;
+      return shareMod.buildShareTitle({
+        sceneLabel: data.SCENE_LABEL[s.encounter.scene],
+        rarity: c.rarity,
+        name: c.name,
+      });
+    }
+    if (s && s.id === "detail" && s.creatureId) {
+      var dc = data.getCreature(s.creatureId);
+      var entry = this.services.album.loadAlbum()[s.creatureId];
+      if (dc && entry) {
+        return shareMod.buildShareTitle({
+          sceneLabel: data.SCENE_LABEL[entry.firstCaughtScene],
+          rarity: dc.rarity,
+          name: dc.name,
+        });
+      }
+    }
+    return "宝的梦：拍下现实，抓到丑萌宝贝";
+  };
+
+  /**
+   * 观看激励视频。完整看完才 callback({ok:true})。
+   * 观看过程中忽略重复点击。
+   */
+  Game.prototype.watchAd = function (callback) {
+    var self = this;
+    if (this.adWatching) return;
+    this.adWatching = true;
+    adsMod.watchRewardedVideo(getWx(), this.adsOptions, function (result) {
+      self.adWatching = false;
+      callback(result);
+    });
+  };
 
   Game.prototype.setRecognizer = function (fn) {
     this.recognizer = typeof fn === "function" ? fn : runDefaultRecognizer;
@@ -477,8 +535,19 @@
     switch (id) {
       case "scan": // 首页扫描
         if (this.services.remainingScans() <= 0) {
-          var r = daily.grantAdScan();
-          this.showDialog(r.ok ? "已模拟观看激励视频，+1 次扫描" : r.reason);
+          var dailyNow = daily.loadDaily();
+          if (dailyNow.adGranted >= AD_SCANS_CAP) {
+            this.showDialog("今日广告加次已达上限");
+            return;
+          }
+          this.watchAd(function (ar) {
+            if (!ar.ok) {
+              self.showDialog(ar.reason || "广告暂时不可用，请稍后再试");
+              return;
+            }
+            var gr = daily.grantAdScan();
+            self.showDialog(gr.ok ? "已获得 +1 次扫描" : gr.reason);
+          });
           return;
         }
         this.go({ id: "scan" });
@@ -510,12 +579,15 @@
           if (!rr.ok || rr.kind === "none") return;
           var enc = s.encounter;
           if (rr.kind === "ad") {
-            // 浏览器版这里是 alert：提示关闭后才扣再试次数并回到捕捉
-            this.afterDialog = function () {
+            this.watchAd(function (ar) {
+              if (!ar.ok) {
+                self.showDialog(ar.reason || "广告暂时不可用，请稍后再试");
+                return;
+              }
+              // 看完后再扣再试次数并回到捕捉（广告关闭后直接继续，无需再点「知道了」）
               daily.consumeRetry("ad");
               self.go({ id: "catch", encounter: enc });
-            };
-            this.showDialog("已模拟观看激励视频（未接通微信广告）");
+            });
             return;
           }
           daily.consumeRetry(rr.kind);
@@ -533,16 +605,15 @@
       case "stop":
         this.stopCatch();
         return;
-      case "share":
-        if (s.id === "success") {
-          var c = s.encounter.creature;
-          this.showDialog(
-            "晒图占位：我在" + data.SCENE_LABEL[s.encounter.scene] + "抓到了 " + c.rarity + " " + c.name + "！（未接通微信分享）"
-          );
-        } else {
-          this.showDialog("晒图占位（未接通微信分享）");
+      case "share": {
+        var shareTitle = this.currentShareTitle();
+        var shareResult = shareMod.shareAppMessage(getWx(), { title: shareTitle });
+        if (!shareResult.ok) {
+          this.showDialog(shareResult.reason || "分享失败，请稍后再试");
         }
+        // 调起成功时由微信弹出转发面板，这里不再假装「已分享」
         return;
+      }
       case "again":
         this.go({ id: "scan" });
         return;
@@ -1088,7 +1159,7 @@
     this.text("今日剩余扫描 " + left + " / " + FREE_SCANS + "+广告", W / 2, statY, 15, COLORS.text);
 
     var margin = 18;
-    var scanLabel = left > 0 ? "扫 描" : "看视频 +1 次（占位）";
+    var scanLabel = left > 0 ? "扫 描" : "看视频 +1 次";
     this.drawButton("scan", scanLabel, margin, scanY, W - margin * 2, btnH, "primary", { size: left > 0 ? 22 : 18 });
 
     var gap = 10;
@@ -1102,7 +1173,7 @@
     this.drawButton("album", "百宝册" + (progress ? "（" + progress + "）" : ""), margin, rowY, half, smallH, "secondary");
     this.drawButton("limited", "本周限定（占位）", margin + half + gap, rowY, half, smallH, "secondary");
 
-    this.text("广告 / 云开发为占位", W / 2, noteY, 11, COLORS.muted);
+    this.text("云开发仍为占位 · 广告需流量主广告位", W / 2, noteY, 11, COLORS.muted);
   };
 
   Game.prototype.renderPrivacy = function () {
@@ -1352,7 +1423,7 @@
     this.text(c.no + " · " + c.series + " · " + data.SCENE_LABEL[enc.scene], W / 2, ty + 10, 13, COLORS.muted);
 
     var y1 = H - bottomBlock + 0;
-    this.drawButton("share", "晒一下（占位）", m, y1, W - m * 2, 50, "secondary");
+    this.drawButton("share", "晒一下", m, y1, W - m * 2, 50, "secondary");
     var gap = 10;
     var half = (W - m * 2 - gap) / 2;
     this.drawButton("again", "再扫一次", m, y1 + 60, half, 50, "secondary");
@@ -1375,7 +1446,7 @@
     this.drawCreature(c, (W - artW) / 2, ay, artW, artH, "faded");
     this.text(c.name + " 溜走了", W / 2, ay + artH + 22, 13, COLORS.muted);
     var by = ay + artH + 44;
-    var label = retry.kind === "free" ? "再试一次（今日免费）" : retry.kind === "ad" ? "看视频再试（占位）" : "今日再试已用完";
+    var label = retry.kind === "free" ? "再试一次（今日免费）" : retry.kind === "ad" ? "看视频再试" : "今日再试已用完";
     this.drawButton("retry", label, 18, by, W - 36, 52, "primary", { disabled: !retry.ok });
     this.drawButton("home", "返回首页", 18, by + 62, W - 36, 50, "secondary");
   };
@@ -1522,7 +1593,7 @@
     this.text("首次：" + date, W / 2, ty + 10, 13, COLORS.muted);
     this.text("场景：" + data.SCENE_LABEL[entry.firstCaughtScene], W / 2, ty + 30, 13, COLORS.muted);
     if (c.placeholder) this.badge("占位形象", W / 2, ty + 52);
-    this.drawButton("share", "晒一下（占位）", m, btnY, W - m * 2, 50, "secondary");
+    this.drawButton("share", "晒一下", m, btnY, W - m * 2, 50, "secondary");
   };
 
   Game.prototype.renderDialog = function () {

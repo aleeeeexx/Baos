@@ -71,6 +71,57 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
     onTouchMove: function (cb) { handlers.move.push(cb); },
     onTouchEnd: function (cb) { handlers.end.push(cb); },
     onWindowResize: function (cb) { handlers.resize.push(cb); },
+
+    shareAppMessage: function (opts) {
+      window.__shareCalls = window.__shareCalls || [];
+      window.__shareCalls.push(opts || {});
+    },
+    showShareMenu: function (opts) {
+      window.__shareMenuCalls = window.__shareMenuCalls || [];
+      window.__shareMenuCalls.push(opts || {});
+    },
+    onShareAppMessage: function (cb) { window.__onShareAppMessage = cb; },
+    onShareTimeline: function (cb) { window.__onShareTimeline = cb; },
+    createRewardedVideoAd: function (opts) {
+      window.__adCreates = window.__adCreates || [];
+      window.__adCreates.push(opts || {});
+      if (window.__rewardedAdSingleton) return window.__rewardedAdSingleton;
+      var closeHandlers = [];
+      var errorHandlers = [];
+      var ad = {
+        onClose: function (cb) { if (typeof cb === "function") closeHandlers.push(cb); },
+        offClose: function (cb) { closeHandlers = closeHandlers.filter(function (x) { return x !== cb; }); },
+        onError: function (cb) { if (typeof cb === "function") errorHandlers.push(cb); },
+        offError: function (cb) { errorHandlers = errorHandlers.filter(function (x) { return x !== cb; }); },
+        onLoad: function () {},
+        load: function () { return Promise.resolve(); },
+        show: function () {
+          var behavior = window.__adBehavior || { kind: "ended" };
+          if (behavior.kind === "failShow") {
+            return Promise.reject({ errMsg: "show:fail", errCode: 1004 });
+          }
+          if (behavior.kind === "failLoad") {
+            setTimeout(function () {
+              errorHandlers.slice().forEach(function (cb) { cb({ errMsg: "load:fail" }); });
+            }, 0);
+            return Promise.reject({ errMsg: "load:fail" });
+          }
+          return new Promise(function (resolve) {
+            resolve();
+            setTimeout(function () {
+              var res;
+              if (behavior.kind === "old") res = undefined;
+              else if (behavior.kind === "close") res = { isEnded: false };
+              else res = { isEnded: true };
+              closeHandlers.slice().forEach(function (cb) { cb(res); });
+            }, behavior.delay == null ? 30 : behavior.delay);
+          });
+        }
+      };
+      window.__rewardedAdSingleton = ad;
+      return ad;
+    },
+
     getStorageSync: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : ""; },
     setStorageSync: function (k, v) { store[k] = String(v); },
     __down: function (x, y) { handlers.start.forEach(function (cb) { cb({ touches: [{ clientX: x, clientY: y }] }); }); },
@@ -82,6 +133,7 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
   window.__recognizeCalls = [];
   window.__pickCalls = [];
   window.__BAOS_OPTIONS__ = {
+    ads: { adUnitId: "test-rewarded-ad-unit" },
     recognizer: function (photo, source) {
       var plan = Object.assign({}, window.__mockPlan);
       window.__recognizeCalls.push({ source: source, plan: plan });
@@ -160,7 +212,10 @@ const state = () =>
       privacy: g.privacyVisible(),
       catch: g.catch ? { pos: g.catch.pos, ratio: g.catch.ratio, zoneStart: g.catch.zoneStart, stopped: g.catch.stopped } : null,
       recognizeCalls: window.__recognizeCalls.length,
-      pickCalls: window.__pickCalls.slice(),
+      pickCalls: window.__pickCalls ? window.__pickCalls.slice() : [],
+      shareCalls: window.__shareCalls ? window.__shareCalls.slice() : [],
+      shareMenuCalls: window.__shareMenuCalls ? window.__shareMenuCalls.slice() : [],
+      adCreates: window.__adCreates ? window.__adCreates.slice() : [],
       errors: window.__errors.slice(),
       scale: g.scale,
       designHeight: g.designHeight,
@@ -365,9 +420,8 @@ try {
 
   await tap("share");
   s = await state();
-  check("收录成功页「晒一下（占位）」点击弹出占位说明，不崩溃", !!s.dialog && /晒图占位/.test(s.dialog) && s.screen === "success", s.dialog);
-  await shot("09-success-share-placeholder");
-  await closeDialog();
+  check("收录成功页「晒一下」调用 wx.shareAppMessage，文案含场景/稀有度/角色名", !s.dialog && s.screen === "success" && s.shareCalls.length >= 1 && /抓到了/.test(s.shareCalls[s.shareCalls.length - 1].title) && s.shareCalls[s.shareCalls.length - 1].title.indexOf(caught.rarity) >= 0 && s.shareCalls[s.shareCalls.length - 1].title.indexOf(caught.name) >= 0, { shareCalls: s.shareCalls, dialog: s.dialog });
+  await shot("09-success-share");
 
   await tap("album");
   s = await state();
@@ -407,8 +461,7 @@ try {
   await shot("12-detail");
   await tap("share");
   s = await state();
-  check("详情页「晒一下（占位）」点击弹出占位说明，不崩溃", !!s.dialog && /晒图占位/.test(s.dialog) && s.screen === "detail", s.dialog);
-  await closeDialog();
+  check("详情页「晒一下」调用分享，文案含场景/稀有度/角色名", !s.dialog && s.screen === "detail" && s.shareCalls.length >= 2 && /抓到了/.test(s.shareCalls[s.shareCalls.length - 1].title) && s.shareCalls[s.shareCalls.length - 1].title.indexOf(caught.rarity) >= 0 && s.shareCalls[s.shareCalls.length - 1].title.indexOf(caught.name) >= 0, { shareCalls: s.shareCalls.slice(-1), dialog: s.dialog });
   await tap("back");
   s = await state();
   check("详情返回 → 百宝册", s.screen === "album");
@@ -510,15 +563,12 @@ try {
   check("免费再试用掉 1 次", s.daily.freeRetryUsed === 1, s.daily);
   await stopCatchWhen(false);
   s = await state();
-  check("再次失败 → 逃走，下一次为「看视频再试（占位）」", s.screen === "flee" && s.buttons.some((b) => b.id === "retry" && b.label === "看视频再试（占位）"), s.buttons.map((b) => b.label));
+  check("再次失败 → 逃走，下一次为「看视频再试」", s.screen === "flee" && s.buttons.some((b) => b.id === "retry" && b.label === "看视频再试"), s.buttons.map((b) => b.label));
   await tap("retry");
+  await sleep(120);
   s = await state();
-  // Phase 6：与浏览器版一致，提示框显示期间仍停在逃走页，关闭提示框后才回到捕捉
-  check("「看视频再试（占位）」提示模拟观看激励视频，提示期间停在逃走页（与浏览器版 alert 一致）", !!s.dialog && /激励视频/.test(s.dialog) && s.screen === "flee", { dialog: s.dialog, screen: s.screen });
-  await shot("17-flee-ad-retry-placeholder");
-  await closeDialog();
-  s = await state();
-  check("关闭「看视频再试」提示后回到捕捉（同一只）", !s.dialog && s.screen === "catch" && s.encounter.id === fled.id, { dialog: s.dialog, screen: s.screen });
+  check("「看视频再试」完整看完后回到捕捉（同一只），并创建激励视频广告", !s.dialog && s.screen === "catch" && s.encounter.id === fled.id && s.adCreates.length >= 1, { dialog: s.dialog, screen: s.screen, adCreates: s.adCreates });
+  await shot("17-flee-ad-retry");
   await stopCatchWhen(false);
   await tap("home");
   s = await state();
@@ -528,11 +578,12 @@ try {
   // ================= 次数用完：激励视频占位 =================
   await boot(SIZE, { baos_privacy_ok_v1: "1", baos_daily_v1: dailyJson({ scansUsed: 5 }) });
   s = await state();
-  check("次数用完时首页扫描按钮变为「看视频 +1 次（占位）」", s.remaining === 0 && s.buttons.some((b) => b.id === "scan" && /看视频 \+1 次/.test(b.label)), s.buttons.map((b) => b.label));
+  check("次数用完时首页扫描按钮变为「看视频 +1 次」", s.remaining === 0 && s.buttons.some((b) => b.id === "scan" && b.label === "看视频 +1 次"), s.buttons.map((b) => b.label));
   await tap("scan");
+  await sleep(120);
   s = await state();
-  check("点击后模拟激励视频 +1 次，停在首页（占位，不崩溃）", s.screen === "home" && s.remaining === 1 && !!s.dialog && /激励视频/.test(s.dialog), { remaining: s.remaining, dialog: s.dialog });
-  await shot("18-home-ad-placeholder");
+  check("看完激励视频后 +1 次，停在首页", s.screen === "home" && s.remaining === 1 && !!s.dialog && /已获得 \+1 次扫描/.test(s.dialog), { remaining: s.remaining, dialog: s.dialog });
+  await shot("18-home-ad-grant");
   await closeDialog();
   await tap("scan");
   s = await state();
