@@ -2,7 +2,7 @@
  * 「晒一下」分享图：用离屏 Canvas 把宝贝形象、捕捉环境、文案和小游戏码合成一张图片。
  *
  * 分享图内容（750 × 1200）：
- *   顶部「宝 的 梦」；宝贝形象（与游戏内一致的占位 / 已有形象）；名字 + 稀有度；
+ *   顶部「宝 的 梦」；宝贝形象（与游戏内一致的彩色涂鸦）；名字 + 稀有度；
  *   「捕捉环境：……」；文案「我在……抓到了 SSR 颠车之狼！」；底部小游戏码位置。
  *
  * 小游戏码：项目还没有正式小游戏码时，只画一个明确标注「小游戏码占位」的虚线框，
@@ -20,26 +20,10 @@ var shareMod = require("./share");
 var CARD_WIDTH = 750;
 var CARD_HEIGHT = 1200;
 
-var FONT_FAMILY = '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Noto Serif CJK SC", sans-serif';
-
-var COLORS = {
-  bg: "#1a1520",
-  panel: "#2a2233",
-  text: "#f4efe8",
-  muted: "#b8a9c4",
-  accent: "#ff6b4a",
-  border: "#4a3f55",
-  flavor: "#f0e6d8",
-};
-
-var RARITY_COLORS = {
-  N: { bg: "#3a3f44", fg: "#9aa0a6" },
-  R: { bg: "#243a55", fg: "#7eb6ff" },
-  SR: { bg: "#3a2a55", fg: "#c9a0ff" },
-  SSR: { bg: "#554820", fg: "#ffd166" },
-};
-
-var PLACEHOLDER_COLORS = ["#6bcB77", "#ff6b6b", "#4ecdc4", "#ffe66d", "#a29bfe", "#fd79a8", "#74b9ff", "#e17055"];
+var doodle = require("../doodle");
+var FONT_FAMILY = doodle.font;
+var COLORS = doodle.colors;
+var RARITY_COLORS = doodle.rarity;
 
 function roundRectPath(ctx, x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2);
@@ -58,13 +42,6 @@ function roundRectPath(ctx, x, y, w, h, r) {
 
 function setFont(ctx, size, bold) {
   ctx.font = (bold ? "bold " : "") + size + "px " + FONT_FAMILY;
-}
-
-function hash(s) {
-  var h = 0;
-  s = String(s || "");
-  for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return h;
 }
 
 function wrapText(ctx, text, maxWidth) {
@@ -117,58 +94,6 @@ function buildShareCardContent(payload) {
   };
 }
 
-function drawPlaceholderFigure(ctx, c, x, y, w, h) {
-  var u = w / 384;
-  var bg = PLACEHOLDER_COLORS[Math.abs(hash(c.id || c.name)) % PLACEHOLDER_COLORS.length];
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(u, h / 512);
-  ctx.fillStyle = bg;
-  ctx.strokeStyle = "#111";
-  ctx.lineWidth = 6;
-  roundRectPath(ctx, 72, 140, 240, 260, 40);
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(192, 150, 78, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = "#111";
-  ctx.beginPath();
-  ctx.ellipse(162, 145, 14, 8, 0, 0, Math.PI * 2);
-  ctx.ellipse(222, 145, 14, 8, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#fff";
-  ctx.beginPath();
-  ctx.arc(166, 147, 3, 0, Math.PI * 2);
-  ctx.arc(226, 147, 3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#111";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(172, 178);
-  ctx.quadraticCurveTo(192, 168, 212, 178);
-  ctx.stroke();
-  ctx.fillStyle = "#f4efe8";
-  ctx.font = "bold 28px " + FONT_FAMILY;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "alphabetic";
-  ctx.fillText(c.name || "", 192, 440);
-  ctx.font = "16px " + FONT_FAMILY;
-  ctx.fillStyle = "#ffd9a0";
-  ctx.fillText("占位美术 · 后续替换", 192, 470);
-  ctx.restore();
-}
-
-function drawCover(ctx, img, x, y, w, h) {
-  var iw = img.width;
-  var ih = img.height;
-  var s = Math.max(w / iw, h / ih);
-  var sw = w / s;
-  var sh = h / s;
-  ctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
-}
-
 function text(ctx, str, x, y, size, color, align, bold) {
   setFont(ctx, size, !!bold);
   ctx.fillStyle = color;
@@ -182,6 +107,7 @@ function text(ctx, str, x, y, size, color, align, bold) {
  * options:
  *   creature: 角色对象（id、name、rarity、flavorText）
  *   sceneLabel: 环境显示名
+ *   logo: 手绘标题（可选）
  *   image: 已加载的形象图（可选；没有时画占位形象）
  *   qrImage: 正式小游戏码图片（可选；没有时画明确标注的占位框）
  * 返回绘制内容 content，并附带 qrDrawn: "image" | "placeholder"。
@@ -207,23 +133,19 @@ function drawShareCard(ctx, options) {
   ctx.strokeStyle = COLORS.border;
   ctx.stroke();
 
-  text(ctx, content.brand, W / 2, 86, 52, COLORS.text, "center", true);
-  ctx.fillStyle = COLORS.accent;
-  ctx.fillRect(W / 2 - 60, 122, 120, 6);
+  if (!doodle.fit(ctx, options.logo, W / 2 - 138, 36, 276, 108)) {
+    text(ctx, content.brand, W / 2, 86, 52, COLORS.text, "center", true);
+    doodle.underline(ctx, W / 2 - 80, 122, 160, COLORS.accent, 10);
+  }
 
-  // 宝贝形象（3:4）
   var artH = 560;
-  var artW = artH * 0.75;
+  var artW = 620;
   var artX = (W - artW) / 2;
   var artY = 150;
   var img = options.image;
   var hasImg = !!(img && img.width > 0 && img.height > 0);
-  ctx.save();
-  roundRectPath(ctx, artX, artY, artW, artH, 30);
-  ctx.clip();
-  if (hasImg) drawCover(ctx, img, artX, artY, artW, artH);
-  else drawPlaceholderFigure(ctx, c, artX, artY, artW, artH);
-  ctx.restore();
+  if (hasImg) doodle.fit(ctx, img, artX, artY, artW, artH);
+  else doodle.mystery(ctx, W / 2, artY + artH / 2, 340);
   content.artSource = hasImg ? "image" : "placeholder";
 
   // 名字 + 稀有度
@@ -237,6 +159,7 @@ function drawShareCard(ctx, options) {
   }
   var total = nw + (rw ? 16 + rw : 0);
   var left = W / 2 - total / 2;
+  doodle.underline(ctx, left, nameY + 20, nw, COLORS.accent, 14);
   text(ctx, content.name, left, nameY, 48, COLORS.text, "left", true);
   if (content.rarity) {
     var col = RARITY_COLORS[content.rarity] || RARITY_COLORS.N;
@@ -293,8 +216,12 @@ function drawShareCard(ctx, options) {
     ctx.stroke();
     if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
     ctx.restore();
-    text(ctx, content.qrLabel, qrX + qrSize / 2, qrY + qrSize / 2 - 16, 28, COLORS.text, "center", true);
-    text(ctx, content.qrNote, qrX + qrSize / 2, qrY + qrSize / 2 + 22, 20, COLORS.muted, "center", false);
+    [content.qrLabel, content.qrNote].forEach(function (label, i) {
+      var size = i ? 16 : 23;
+      setFont(ctx, size, !i);
+      while (size > 10 && ctx.measureText(label).width > qrSize - 16) setFont(ctx, --size, !i);
+      text(ctx, label, qrX + qrSize / 2, qrY + qrSize / 2 + (i ? 18 : -16), size, i ? COLORS.muted : COLORS.text, "center", !i);
+    });
     content.qrDrawn = "placeholder";
   }
 

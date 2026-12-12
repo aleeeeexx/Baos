@@ -135,6 +135,21 @@ test("内容表：角色数量、字段、场景、稀有度、刷新权重、�
   }
 });
 
+test("涂鸦素材：两端使用相同原画和剪影，每只宝贝都有独立剪影", () => {
+  const { IMAGES } = require(path.join(MINIGAME, "src/data/images.js"));
+  const masks = new Set();
+  for (const c of M.data.CREATURES) {
+    const mask = `doodle/locked/${c.id}.png`;
+    assert.equal(c.image, `doodle/${c.id}.jpg`);
+    for (const [file, type] of [[c.image, "jpeg"], [mask, "png"]]) {
+      const source = fs.readFileSync(path.join(GAME, "public", file));
+      assert.ok(IMAGES[file] === `data:image/${type};base64,${source.toString("base64")}`, file + " 未同步");
+    }
+    masks.add(IMAGES[mask]);
+  }
+  assert.equal(masks.size, M.data.CREATURES.length);
+});
+
 test("捕捉判定：成功区居中，边界与浏览器版 main.ts 的公式一致", () => {
   const mainSrc = fs.readFileSync(path.join(GAME, "src/main.ts"), "utf8");
   assert.match(mainSrc, /const zoneStart = \(1 - ratio\) \/ 2;/);
@@ -419,7 +434,7 @@ test("逻辑模块不依赖 DOM、document、localStorage、window", () => {
 
 // ---------- 8. 扣次数规则：对照浏览器版界面 ----------
 let server, browser, baseUrl;
-const chrome = ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium"].find((p) => fs.existsSync(p));
+const chrome = ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => fs.existsSync(p));
 
 async function waitFor(url, ms = 20000) {
   const t = Date.now();
@@ -451,9 +466,9 @@ async function browserScan(mock, initialDaily) {
     const beforeLeft = await page.evaluate(() => window.__baos.remainingScans());
     await page.click("#btn-scan");
     await page.waitForSelector("#file-album");
-    // 用项目里的占位图当照片；/api/scan 被拦截，返回的是模拟识别结果
+    // 用牛马原画当照片；/api/scan 被拦截，返回的是模拟识别结果
     const input = await page.$("#file-album");
-    await input.uploadFile(path.join(GAME, "public/creatures/niu-ma.jpg"));
+    await input.uploadFile(path.join(GAME, "public", M.data.getCreature("niu-ma").image));
     await page.waitForFunction(
       () => document.querySelector("#catch") || document.querySelector("#retry"),
       { timeout: 20000 },
@@ -496,6 +511,37 @@ after(async () => {
   if (browser) await browser.close();
   if (server) server.kill();
   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test("浏览器百宝册：未收录仅显示剪影，已有存档恢复彩色图并允许查看详情", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(baseUrl);
+    await page.click("#privacy-ok");
+    await page.click("#btn-album");
+    for (const series of B.data.SERIES_ORDER) {
+      await page.evaluate(series => window.__baos.go({ id: "album", series }), series);
+      const locked = await page.$$eval(".album-cell", async cells => Promise.all(cells.map(async cell => {
+        const img = cell.querySelector("img");
+        await img.decode();
+        return [cell.disabled, img.getAttribute("src")];
+      })));
+      assert.deepEqual(locked, B.data.creaturesBySeries(series).map(c => [true, `/doodle/locked/${c.id}.png`]));
+    }
+    const c = B.data.getCreature("niu-ma");
+    await page.evaluate(({ id, series }) => {
+      localStorage.setItem("baos_album_v1", JSON.stringify({
+        [id]: { creatureId: id, count: 2, firstCaughtAt: 1, firstCaughtScene: "office" },
+      }));
+      window.__baos.go({ id: "album", series });
+    }, c);
+    const owned = await page.$$eval(".album-cell:enabled img", imgs => imgs.map(img => img.getAttribute("src")));
+    assert.deepEqual(owned, ["/" + c.image]);
+    await page.click(".album-cell:enabled");
+    assert.match(await page.$eval("#screen", el => el.textContent), /拥有 ×2/);
+  } finally {
+    await page.close();
+  }
 });
 
 test("扣次数规则：浏览器版界面实际行为 与 小游戏版逻辑一致（成功和 unknown 扣，失败不扣）", async () => {
@@ -545,7 +591,7 @@ test("扣次数规则：识别中离开页面不处理；剩余 0 次时不发�
 
   const mainSrc = fs.readFileSync(path.join(GAME, "src/main.ts"), "utf8");
   assert.match(mainSrc, /if \(screen\.id !== "recognizing"\) return;/);
-  assert.match(mainSrc, /alert\("今日扫描次数不足"\)/);
+  assert.match(mainSrc, /showNote\("今日扫描", "今日扫描次数不足"\)/);
   const okIdx = mainSrc.indexOf("if (!outcome.ok)");
   const consumeIdx = mainSrc.indexOf("consumeScan();", okIdx);
   assert.ok(okIdx > 0 && consumeIdx > okIdx, "浏览器版应在 outcome.ok 检查之后才 consumeScan");
@@ -575,9 +621,7 @@ test("首页「今日剩余扫描」读取每日次数（wx 存储），不再�
     const page = await browser.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
-    const html = path.join(tmpDir, "mini.html");
-    fs.writeFileSync(html, miniAdapterHtml(gameSrc, c.stored));
-    await page.goto(pathToFileURL(html).href, { waitUntil: "load" });
+    await page.setContent(miniAdapterHtml(gameSrc, c.stored), { waitUntil: "load" });
     const info = await page.evaluate(() => ({ texts: window.__texts, remaining: window.__BAOS_GAME__ && window.__BAOS_GAME__.remainingScans, kind: window.__BAOS_GAME__ && window.__BAOS_GAME__.services.storage.kind }));
     assert.deepEqual(errors, []);
     assert.equal(info.kind, "wx");
@@ -586,9 +630,10 @@ test("首页「今日剩余扫描」读取每日次数（wx 存储），不再�
     assert.equal(line, "今日剩余扫描 " + c.expect + " / 5+广告", c.name);
     console.log("    " + c.name + ": 首页显示「" + line + "」");
     if (c.name === "今日已用 3 次") {
-      fs.mkdirSync("/workspace/baos-minigame-preview", { recursive: true });
+      const output = process.env.BAOS_PREVIEW_DIR || tmpDir;
+      fs.mkdirSync(output, { recursive: true });
       const el = await page.$("#main");
-      await el.screenshot({ path: "/workspace/baos-minigame-preview/phase2-home-remaining.png" });
+      await el.screenshot({ path: path.join(output, "phase2-home-remaining.png") });
     }
     await page.close();
   }

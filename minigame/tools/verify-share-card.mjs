@@ -582,6 +582,20 @@ try {
   await closeDialog();
 
 
+  // 首次打开时原画仍在加载，返回结算页后才收到图片加载回调。
+  await bootShare({});
+  const delayed = (await scanAndCatch("subway")).encounter.id;
+  await page.evaluate(id => { window.__BAOS_GAME__.images[id].__loaded = false; }, delayed);
+  await tap("share");
+  s = await state();
+  check("原画未加载时等待生成，避免导出问号占位图", s.card?.status === "pending", s.card);
+  await tap("back");
+  await page.evaluate(id => { window.__BAOS_GAME__.images[id].onload(); }, delayed);
+  await tap("share");
+  s = await waitCard();
+  check("等待原画期间离开，重新进入可以生成完整分享图",
+    s.card?.status === "ready" && s.card.content?.artSource === "image", s.card);
+
   check("验证期间无页面异常", pageErrors.length === 0, pageErrors);
 } catch (e) {
   check("验证脚本执行", false, String((e && e.stack) || e));

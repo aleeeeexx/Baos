@@ -44,34 +44,10 @@
 
   var DESIGN_WIDTH = 375; // 设计稿宽度（逻辑像素），高度随屏幕比例变化
 
-  var COLORS = {
-    bg: "#1a1520",
-    panel: "#2a2233",
-    panel2: "#352b40",
-    text: "#f4efe8",
-    muted: "#b8a9c4",
-    accent: "#ff6b4a",
-    accentText: "#ffffff",
-    border: "#4a3f55",
-    warn: "#ffc857",
-    link: "#7ad4ff",
-    ok: "#5dce7a",
-    zoneTop: "#6be08a",
-    zoneBottom: "#2ea85a",
-    flavor: "#f0e6d8",
-  };
-
-  var RARITY_COLORS = {
-    N: { bg: "#3a3f44", fg: "#9aa0a6" },
-    R: { bg: "#243a55", fg: "#7eb6ff" },
-    SR: { bg: "#3a2a55", fg: "#c9a0ff" },
-    SSR: { bg: "#554820", fg: "#ffd166" },
-  };
-
-  var PLACEHOLDER_COLORS = ["#6bcB77", "#ff6b6b", "#4ecdc4", "#ffe66d", "#a29bfe", "#fd79a8", "#74b9ff", "#e17055"];
-
-  var FONT_FAMILY =
-    '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Noto Serif CJK SC", sans-serif';
+  var doodle = require("./src/doodle");
+  var COLORS = doodle.colors;
+  var RARITY_COLORS = doodle.rarity;
+  var FONT_FAMILY = doodle.font;
 
   var PRIVACY_KEY = "baos_privacy_ok_v1";
   var STORAGE_RECOVERY_INTERVAL_MS = 500; // 读取失败后重试读取存储的间隔
@@ -179,12 +155,6 @@
 
   function setFont(ctx, size, bold) {
     ctx.font = (bold ? "bold " : "") + size + "px " + FONT_FAMILY;
-  }
-
-  function hash(s) {
-    var h = 0;
-    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-    return h;
   }
 
   /** 按字符换行（中文为主） */
@@ -370,23 +340,30 @@
   Game.prototype.loadImages = function () {
     var self = this;
     var embedded = require("./src/data/images").IMAGES;
-    var paths = { hero: embedded["creatures/dianche-zhi-lang.jpg"] };
-    data.CREATURES.forEach(function (c) {
-      if (c.image) paths[c.id] = embedded[c.image.replace(/^\/+/, "")];
-    });
-    Object.keys(paths).forEach(function (key) {
+    var redrawQueued = false;
+    Object.keys(embedded).forEach(function (path) {
+      var key = path.replace(/^doodle\//, "").replace(/\.(jpg|png)$/, "");
       var img = createImageObj();
       if (!img) return;
       img.onload = function () {
         img.__loaded = true;
-        self.render();
+        if (self.screen.id === "share" && self.screen.creature.id === key) {
+          self.prepareShareCard(true);
+        } else if (self.screen.id !== "share" && !redrawQueued) {
+          // 合并同一帧加载完的素材，避免启动时整屏重画几十次。
+          redrawQueued = true;
+          raf(function () {
+            redrawQueued = false;
+            self.render();
+          });
+        }
       };
       img.onerror = function () {
         img.__failed = true;
+        if (self.screen.id === "share" && self.screen.creature.id === key) self.prepareShareCard(true);
       };
-      if (!paths[key]) return;
-      img.src = paths[key];
       self.images[key] = img;
+      img.src = embedded[path];
     });
   };
 
@@ -576,7 +553,8 @@
     var s = this.screen;
     if (!s || s.id !== "share" || !s.creature) return;
     var key = s.creature.id + "|" + String(s.scene || "");
-    if (!force && this.shareCard && this.shareCard.key === key && this.shareCard.status !== "failed") return;
+    // 等原画时离开页面，加载回调不会生成分享图。再次进入时只能复用已完成的结果。
+    if (!force && this.shareCard && this.shareCard.key === key && this.shareCard.status === "ready") return;
     this.shareToken += 1;
     var token = this.shareToken;
     var card = { key: key, status: "pending" };
@@ -584,6 +562,7 @@
     var img = this.images[s.creature.id];
     var loaded = img && img.__loaded && img.width > 0 ? img : null;
     this.render();
+    if (img && !loaded && !img.__failed) return;
     shareCardMod.generateShareCard(
       {
         wx: getWx(),
@@ -593,6 +572,7 @@
         creature: s.creature,
         sceneLabel: sceneLabel(s.scene),
         image: loaded,
+        logo: self.images.logo,
       },
       function (r) {
         if (token !== self.shareToken) return;
@@ -1035,28 +1015,33 @@
   /**
    * 按钮。style: "primary" | "secondary" | "ghost"
    */
+  Game.prototype.buttonPaper = function (color, x, y, w, h) {
+    var img = this.images[color];
+    var ctx = this.ctx;
+    if (img && img.__loaded) {
+      ctx.drawImage(img, x, y, w, h);
+      return;
+    }
+    roundRectPath(ctx, x, y, w, h, 12);
+    ctx.fillStyle = color === "yellow" ? COLORS.accent : color === "pink" ? COLORS.pink : COLORS.panel2;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = COLORS.border;
+    ctx.stroke();
+  };
+
   Game.prototype.drawButton = function (id, label, x, y, w, h, style, opts) {
     opts = opts || {};
     var ctx = this.ctx;
     style = style || "secondary";
     ctx.save();
     if (opts.disabled) ctx.globalAlpha = 0.45;
-    roundRectPath(ctx, x, y, w, h, 14);
-    if (style === "primary") {
-      ctx.fillStyle = COLORS.accent;
-      ctx.fill();
-    } else if (style === "ghost") {
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = "#564866";
-      ctx.stroke();
+    if (style === "ghost") {
+      doodle.underline(ctx, x + w / 2 - 30, y + h / 2 + 12, 60, COLORS.panel2);
     } else {
-      ctx.fillStyle = COLORS.panel2;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = COLORS.border;
-      ctx.stroke();
+      this.buttonPaper(style === "primary" ? "yellow" : "blue", x, y, w, h);
     }
-    ctx.fillStyle = style === "primary" ? COLORS.accentText : style === "ghost" ? COLORS.muted : COLORS.text;
+    ctx.fillStyle = style === "ghost" ? COLORS.muted : COLORS.text;
     var size = opts.size || (style === "primary" ? 18 : 16);
     setFont(ctx, size, true);
     ctx.textAlign = "center";
@@ -1085,6 +1070,10 @@
   Game.prototype.text = function (str, x, y, size, color, align, bold) {
     var ctx = this.ctx;
     setFont(ctx, size, !!bold);
+    if (bold && size >= 20) {
+      var width = ctx.measureText(str).width;
+      doodle.underline(ctx, align === "left" ? x : x - width / 2, y + size * 0.4, width, COLORS.accent, 7);
+    }
     ctx.fillStyle = color || COLORS.text;
     ctx.textAlign = align || "center";
     ctx.textBaseline = "middle";
@@ -1110,8 +1099,11 @@
     var w = ctx.measureText(label).width + 20;
     var h = 24;
     roundRectPath(ctx, right - w, cy - h / 2, w, h, 12);
-    ctx.fillStyle = "#2f2740";
+    ctx.fillStyle = COLORS.panel2;
     ctx.fill();
+    ctx.strokeStyle = COLORS.border;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
     this.text(label, right - w / 2, cy, 12, COLORS.text, "center", false);
     return w;
   };
@@ -1126,6 +1118,9 @@
     roundRectPath(ctx, left, cy - h / 2, w, h, 8);
     ctx.fillStyle = col.bg;
     ctx.fill();
+    ctx.strokeStyle = COLORS.border;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
     this.text(rarity, left + w / 2, cy, 13, col.fg, "center", true);
     return w;
   };
@@ -1227,138 +1222,28 @@
     var top = safeTop + 4;
     var h = padY + lines.length * lineH + padY;
     ctx.save();
-    ctx.fillStyle = "rgba(120, 32, 24, 0.96)";
+    ctx.fillStyle = "#ffd0e7";
     roundRectPath(ctx, 6, top, W - 12, h, 8);
     ctx.fill();
     for (var i = 0; i < lines.length; i++) {
-      this.text(lines[i], W / 2, Math.round(top + padY + lineH / 2 + i * lineH), size, "#ffe2d6");
+      this.text(lines[i], W / 2, Math.round(top + padY + lineH / 2 + i * lineH), size, COLORS.text);
     }
     ctx.restore();
     this.storageNoticeRect = { x: 6, y: top, w: W - 12, h: h, lines: lines.slice(), safeTop: safeTop };
   };
 
-  Game.prototype.badge = function (label, cx, cy) {
-    var ctx = this.ctx;
-    setFont(ctx, 11, false);
-    var w = ctx.measureText(label).width + 16;
-    var h = 20;
-    roundRectPath(ctx, cx - w / 2, cy - h / 2, w, h, 10);
-    ctx.fillStyle = "#4a3a20";
-    ctx.fill();
-    this.text(label, cx, cy, 11, "#ffd9a0", "center", false);
-  };
-
-  /**
-   * 角色形象（角色本身，不是卡片）。w:h = 3:4。
-   * mode: "normal" | "silhouette"（未获得：黑色剪影）| "faded"
-   */
   Game.prototype.drawCreature = function (c, x, y, w, h, mode) {
     var ctx = this.ctx;
-    var img = this.images[c.id];
-    var hasImg = img && img.__loaded && img.width > 0;
+    var img = this.images[mode === "silhouette" ? "locked/" + c.id : c.id];
     ctx.save();
     if (mode === "faded") ctx.globalAlpha = 0.55;
-    roundRectPath(ctx, x, y, w, h, Math.min(18, w * 0.08));
-    ctx.clip();
-    if (mode === "silhouette") {
-      // 未获得：只画角色轮廓的剪影，不带底色方块（避免看起来像卡片框）
-      this.drawPlaceholderFigure(ctx, c, x, y, w, h, true);
-    } else if (hasImg) {
-      this.drawCover(ctx, img, x, y, w, h, img.width, img.height);
+    if (!img || !img.__loaded) {
+      doodle.mystery(ctx, x + w / 2, y + h / 2, Math.min(w, h));
     } else {
-      this.drawPlaceholderFigure(ctx, c, x, y, w, h, false);
+      doodle.fit(ctx, img, x, y, w, h);
     }
     ctx.restore();
   };
-
-  Game.prototype.drawCover = function (ctx, img, x, y, w, h, iw, ih) {
-    var s = Math.max(w / iw, h / ih);
-    var sw = w / s;
-    var sh = h / s;
-    var sx = (iw - sw) / 2;
-    var sy = (ih - sh) / 2;
-    ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
-  };
-
-  Game.prototype.silhouetteCanvas = function (c, img) {
-    try {
-      if (!this.silhouettes) this.silhouettes = {};
-      if (this.silhouettes[c.id]) return this.silhouettes[c.id];
-      var wx = getWx();
-      var off = wx && typeof wx.createCanvas === "function" ? wx.createCanvas() : null;
-      if (!off) return null;
-      off.width = img.width;
-      off.height = img.height;
-      var octx = off.getContext("2d");
-      octx.drawImage(img, 0, 0);
-      octx.globalCompositeOperation = "source-in";
-      octx.fillStyle = "#4a3d5c";
-      octx.fillRect(0, 0, off.width, off.height);
-      this.silhouettes[c.id] = off;
-      return off;
-    } catch (e) {
-      return null;
-    }
-  };
-
-  /**
-   * Phase 6：占位标签是否已经画在形象图里。
-   * 无图角色的占位形象内部已经写了「占位美术 · 后续替换」，页面下方不再重复画标签。
-   */
-  Game.prototype.placeholderLabelInArt = function (c) {
-    var img = this.images[c.id];
-    return !(img && img.__loaded && img.width > 0);
-  };
-
-  /** 无图角色：与浏览器版 creatureView.ts 同风格的简易占位形象 */
-  Game.prototype.drawPlaceholderFigure = function (ctx, c, x, y, w, h, silhouette) {
-    var u = w / 384; // 以 384×512 为基准
-    var bg = PLACEHOLDER_COLORS[Math.abs(hash(c.id)) % PLACEHOLDER_COLORS.length];
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(u, h / 512);
-    var fill = silhouette ? "#4a3d5c" : bg;
-    var stroke = silhouette ? "#4a3d5c" : "#111";
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 6;
-    roundRectPath(ctx, 72, 140, 240, 260, 40);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(192, 150, 78, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    if (!silhouette) {
-      ctx.fillStyle = "#111";
-      ctx.beginPath();
-      ctx.ellipse(162, 145, 14, 8, 0, 0, Math.PI * 2);
-      ctx.ellipse(222, 145, 14, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.beginPath();
-      ctx.arc(166, 147, 3, 0, Math.PI * 2);
-      ctx.arc(226, 147, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#111";
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(172, 178);
-      ctx.quadraticCurveTo(192, 168, 212, 178);
-      ctx.stroke();
-      ctx.fillStyle = "#f4efe8";
-      ctx.font = "bold 28px " + FONT_FAMILY;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "alphabetic";
-      ctx.fillText(c.name, 192, 440);
-      ctx.font = "16px " + FONT_FAMILY;
-      ctx.fillStyle = "#ffd9a0";
-      ctx.fillText("占位美术 · 后续替换", 192, 470);
-    }
-    ctx.restore();
-  };
-
-  // ---------------- 各页面 ----------------
 
   Game.prototype.renderHome = function () {
     var ctx = this.ctx;
@@ -1369,39 +1254,28 @@
     var safeBottom = s.safeBottom / this.scale;
     var left = this.refreshRemainingScans();
 
-    var top = safeTop + 28;
-    this.text("宝 的 梦", W / 2, top + 20, 34, COLORS.text, "center", true);
-    this.text("扫描身边环境，捕捉原创梗怪", W / 2, top + 54, 13, COLORS.muted);
+    var top = safeTop + 16;
+    var logoH = Math.min(94, H * 0.12);
+    if (doodle.fit(ctx, this.images.logo, 52, top, W - 104, logoH)) {
+      this.note("宝 的 梦");
+    } else {
+      this.text("宝 的 梦", W / 2, top + logoH / 2, 34, COLORS.text, "center", true);
+    }
+    this.text("扫描身边环境，捕捉原创梗怪", W / 2, top + logoH + 16, 16, COLORS.muted);
 
-    var btnH = 58;
-    var smallH = 50;
+    var btnH = 62;
+    var smallH = 54;
     var noteY = H - safeBottom - 18;
     var rowY = noteY - 22 - smallH;
     var scanY = rowY - 12 - btnH;
-    var statY = scanY - 30;
-    var heroTop = top + 84;
-    var heroBottom = statY - 22;
-    var heroH = Math.max(120, heroBottom - heroTop);
-    var heroW = Math.min(260, heroH * 0.75);
-    heroH = Math.min(heroH, heroW / 0.75);
-    var heroX = (W - heroW) / 2;
-    heroTop = heroTop + Math.max(0, (heroBottom - heroTop - heroH) / 2);
-    var hero = this.images.hero;
-    if (hero && hero.__loaded) {
-      ctx.save();
-      roundRectPath(ctx, heroX, heroTop, heroW, heroH, 18);
-      ctx.clip();
-      this.drawCover(ctx, hero, heroX, heroTop, heroW, heroH, hero.width, hero.height);
-      ctx.restore();
-    } else {
-      roundRectPath(ctx, heroX, heroTop, heroW, heroH, 18);
-      ctx.fillStyle = COLORS.panel2;
-      ctx.fill();
-      this.text("主视觉占位", W / 2, heroTop + heroH / 2 - 12, 16, COLORS.muted);
-    }
-    this.badge("丑萌 3D 占位风格 · 可替换", W / 2, heroTop + heroH - 16);
+    var statY = scanY - 29;
+    var heroTop = top + logoH + 38;
+    var heroH = Math.max(80, statY - 20 - heroTop);
+    this.drawCreature(data.getCreature("dianche-zhi-lang"), 38, heroTop, W - 76, heroH, "normal");
+    doodle.fit(ctx, this.images.star, 10, heroTop + heroH * 0.1, 40, 40);
+    doodle.fit(ctx, this.images.heart, W - 50, heroTop + heroH * 0.73, 36, 36);
 
-    this.text("今日剩余扫描 " + left + " / " + FREE_SCANS + "+广告", W / 2, statY, 15, COLORS.text);
+    this.text("今日剩余扫描 " + left + " / " + FREE_SCANS + "+广告", W / 2, statY, 16, COLORS.text, "center", true);
 
     var margin = 18;
     var scanLabel = left > 0 ? "扫 描" : "看视频 +1 次";
@@ -1418,7 +1292,7 @@
     this.drawButton("album", "百宝册" + (progress ? "（" + progress + "）" : ""), margin, rowY, half, smallH, "secondary");
     this.drawLimitedEntry(margin + half + gap, rowY, half, smallH);
 
-    this.text("云开发仍为占位 · 广告需流量主广告位", W / 2, noteY, 11, COLORS.muted);
+    this.text("云开发仍为占位 · 广告需流量主广告位", W / 2, noteY, 12, COLORS.muted);
   };
 
   /** 当前时间：与每日次数、百宝册使用同一个可注入的 now */
@@ -1445,12 +1319,7 @@
     var info = this.weeklyLimited();
     var line1 = "本周限定" + (info.namesText ? " · " + info.namesText : "");
     var line2 = "还剩 " + info.countdownText;
-    roundRectPath(ctx, x, y, w, h, 14);
-    ctx.fillStyle = COLORS.panel2;
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = COLORS.border;
-    ctx.stroke();
+    this.buttonPaper("pink", x, y, w, h);
     var size1 = 14;
     setFont(ctx, size1, true);
     while (size1 > 10 && ctx.measureText(line1).width > w - 12) {
@@ -1477,6 +1346,7 @@
     var y0 = safeTop + 30;
     this.drawBack("← 首页", m, y0);
     this.text("本周限定", W / 2, y0, 20, COLORS.text, "center", true);
+    doodle.fit(ctx, this.images.gift, W / 2 + 48, y0 - 14, 29, 28);
 
     var btnH = 50;
     var btnY = H - safeBottom - 24 - btnH;
@@ -1502,10 +1372,10 @@
       var cardW = n === 1 ? 220 : (W - m * 2 - gap * (n - 1)) / n;
       var textH = n === 1 ? 120 : 96;
       var artH = Math.max(80, Math.min(n === 1 ? 290 : 200, bottom - y - textH));
-      var artW = artH * 0.75;
+      var artW = Math.min(300, artH);
       if (artW > cardW) {
         artW = cardW;
-        artH = artW / 0.75;
+        artH = artW;
       }
       var totalW = n * cardW + (n - 1) * gap;
       var x0 = (W - totalW) / 2;
@@ -1530,7 +1400,6 @@
           var owned = album[c.id];
           this.text(owned ? "已收录 ×" + owned.count : "尚未收录", cx, ty + 8, 13, owned ? COLORS.ok : COLORS.muted);
           ty += 22;
-          if (c.placeholder) this.badge("占位形象", cx, ty + 8);
         } else {
           setFont(ctx, 15, true);
           this.text(ellipsize(ctx, c.name, cardW), cx, ty + 8, 15, COLORS.text, "center", true);
@@ -1575,7 +1444,7 @@
     var W = DESIGN_WIDTH;
     var H = this.designHeight;
     var safeBottom = this.screenInfo.safeBottom / this.scale;
-    ctx.fillStyle = "rgba(0,0,0,0.65)";
+    ctx.fillStyle = "rgba(29,37,70,0.37)";
     ctx.fillRect(0, 0, W, H);
 
     var pad = 16;
@@ -1592,8 +1461,8 @@
     roundRectPath(ctx, mx, my, mw, mh, 18);
     ctx.fillStyle = COLORS.panel;
     ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "#4a4058";
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLORS.border;
     ctx.stroke();
     this.text("隐私说明", mx + pad, my + pad + 15, 20, COLORS.text, "left", true);
     for (var i = 0; i < lines.length; i++) {
@@ -1615,33 +1484,25 @@
     this.text("扫描", m, y, 22, COLORS.text, "left", true);
     y += 24;
     y += this.paragraph(
-      "拍一张身边的环境，AI 判断这是地铁、办公室、家还是马路，然后刷出对应的宝贝。AI 认定什么就是什么，不需要确认，也不能手动选场景。",
+      "拍下身边的环境，看看附近藏着哪只宝贝。",
       m, y, W - m * 2, 13, COLORS.muted, 20, "left"
     );
     y += 12;
 
     // 拍照区（只有拍照和从相册选择，没有场景按钮）
-    var panelH = Math.min(420, H - y - 30 - this.screenInfo.safeBottom / this.scale);
-    roundRectPath(ctx, m, y, W - m * 2, panelH, 16);
-    ctx.fillStyle = COLORS.panel;
-    ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "#40364c";
-    ctx.stroke();
-    var inner = m + 14;
+    var panelH = H - y - 24 - this.screenInfo.safeBottom / this.scale;
+    var inner = m;
     var innerW = W - inner * 2;
-    var frameTop = y + 14;
-    var frameH = Math.max(90, panelH - 14 - 54 - 10 - 50 - 10 - 36 - 10);
+    var frameH = Math.max(80, Math.min(310, panelH - 198));
+    var frameTop = y + Math.max(0, (panelH - 170 - frameH) / 2);
     roundRectPath(ctx, inner, frameTop, innerW, frameH, 18);
-    ctx.fillStyle = COLORS.panel2;
-    ctx.fill();
     ctx.save();
     ctx.setLineDash([8, 6]);
     ctx.lineWidth = 2;
     ctx.strokeStyle = COLORS.border;
     ctx.stroke();
     ctx.restore();
-    this.text("📷", W / 2, frameTop + frameH / 2, 56, COLORS.text);
+    doodle.fit(ctx, this.images.camera, W / 2 - 94, frameTop + 10, 188, frameH - 20);
     var by = frameTop + frameH + 14;
     this.drawButton("camera", "拍照", inner, by, innerW, 54, "primary");
     this.drawButton("pick-album", "从相册选一张", inner, by + 64, innerW, 50, "secondary");
@@ -1655,7 +1516,8 @@
     var cy = H / 2 - 40;
     ctx.save();
     ctx.lineWidth = 4;
-    ctx.strokeStyle = "#4a4058";
+    doodle.fit(ctx, this.images.camera, W / 2 - 68, cy - 198, 136, 150);
+    ctx.strokeStyle = COLORS.panel2;
     ctx.beginPath();
     ctx.arc(W / 2, cy, 21, 0, Math.PI * 2);
     ctx.stroke();
@@ -1672,6 +1534,7 @@
     var W = DESIGN_WIDTH;
     var H = this.designHeight;
     var cy = H / 2 - 60;
+    doodle.fit(this.ctx, this.images["fangdai-long"], W / 2 - 83, cy - 188, 166, 160);
     this.text("识别失败", W / 2, cy, 22, COLORS.text, "center", true);
     this.paragraph(message + "，请重试。\n本次不扣扫描次数。", W / 2, cy + 22, W - 48, 13, COLORS.muted, 21);
     this.drawButton("retry", "重新拍一张", 18, cy + 90, W - 36, 52, "primary");
@@ -1682,6 +1545,7 @@
     var W = DESIGN_WIDTH;
     var H = this.designHeight;
     var cy = H / 2 - 60;
+    doodle.fit(this.ctx, this.images["lukou-ge"], W / 2 - 83, cy - 188, 166, 160);
     this.text("看不太清", W / 2, cy, 22, COLORS.text, "center", true);
     this.paragraph("无法判断场景，请重新拍一张。\n（不会手动选场景）", W / 2, cy + 22, W - 48, 13, COLORS.muted, 21);
     this.drawButton("retry", "重新拍一张", 18, cy + 90, W - 36, 52, "primary");
@@ -1701,14 +1565,10 @@
     var btnY = H - safeBottom - 24 - 56;
     var areaTop = y + 24;
     var artH = Math.min(340, btnY - areaTop - 110);
-    var artW = artH * 0.75;
+    var artW = Math.min(300, artH);
     var artY = areaTop + Math.max(0, (btnY - 100 - areaTop - artH) / 2);
     this.drawCreature(c, (W - artW) / 2, artY, artW, artH, "normal");
     var ty = artY + artH + 10;
-    if (c.placeholder && !this.placeholderLabelInArt(c)) {
-      this.badge("占位美术 · 后续替换", W / 2, ty + 8);
-      ty += 24;
-    }
     this.text(c.name, W / 2, ty + 18, 22, COLORS.text, "center", true);
     this.paragraph("「" + c.flavorText + "」", W / 2, ty + 34, W - 48, 15, COLORS.flavor, 22);
     this.drawButton("catch", "开始捕捉", m, btnY, W - m * 2, 56, "primary");
@@ -1740,8 +1600,8 @@
     var wrapY = btnY - 16 - wrapH;
     var areaTop = y + 20;
     var artH = Math.min(280, wrapY - areaTop - 50);
-    var artW = Math.min(200, artH * 0.75);
-    artH = artW / 0.75;
+    var artW = Math.min(260, artH);
+    artH = artW;
     var artY = areaTop + Math.max(0, (wrapY - 40 - areaTop - artH) / 2);
     this.drawCreature(c, (W - artW) / 2, artY, artW, artH, "normal");
     this.text("点屏幕停下指针", W / 2, artY + artH + 22, 13, COLORS.muted);
@@ -1754,24 +1614,33 @@
     var by = wrapY + 16;
     var bh = 28;
     roundRectPath(ctx, bx, by, bw, bh, 14);
-    ctx.fillStyle = "#1e1826";
+    ctx.fillStyle = "#f4f5ff";
     ctx.fill();
     ctx.save();
     roundRectPath(ctx, bx, by, bw, bh, 14);
     ctx.clip();
-    var grad = ctx.createLinearGradient(0, by, 0, by + bh);
-    grad.addColorStop(0, COLORS.zoneTop);
-    grad.addColorStop(1, COLORS.zoneBottom);
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = grad;
-    ctx.fillRect(bx + cs.zoneStart * bw, by, cs.ratio * bw, bh);
+    var start = bx + cs.zoneStart * bw;
+    var zoneW = cs.ratio * bw;
+    ctx.fillStyle = COLORS.green;
+    ctx.fillRect(start, by, zoneW, bh);
+    ctx.beginPath();
+    ctx.rect(start, by, zoneW, bh);
+    ctx.clip();
+    ctx.strokeStyle = "#4dd881";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (var dx = 0; dx < zoneW + bh; dx += 5) {
+      ctx.moveTo(start + dx, by);
+      ctx.lineTo(start + dx - 18, by + bh);
+    }
+    ctx.stroke();
     ctx.restore();
     ctx.lineWidth = 2;
     ctx.strokeStyle = COLORS.border;
     roundRectPath(ctx, bx, by, bw, bh, 14);
     ctx.stroke();
     var px = bx + cs.pos * bw;
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = "#dc1046";
     ctx.fillRect(px - 2, by - 4, 4, bh + 8);
     this.text("成功区域 " + Math.round(cs.ratio * 100) + "% · 点任意处停止", W / 2, wrapY + 60, 13, COLORS.muted);
     this.catchBar = { x: bx, w: bw, zoneStart: cs.zoneStart, ratio: cs.ratio };
@@ -1792,18 +1661,12 @@
     var top = safeTop + 64;
     var avail = H - bottomBlock - top;
     var artH = Math.max(120, Math.min(320, avail - 150));
-    var artW = artH * 0.75;
+    var artW = Math.min(300, artH);
     var artY = top + Math.max(0, (avail - artH - 150) / 2);
     this.drawCreature(c, (W - artW) / 2, artY, artW, artH, "normal");
     var ty = artY + artH + 8;
-    if (c.placeholder && !this.placeholderLabelInArt(c)) {
-      this.badge("占位美术 · 后续替换", W / 2, ty + 8);
-      ty += 22;
-    }
     setFont(this.ctx, 22, true);
     var nw = this.ctx.measureText(c.name).width;
-    var rb = RARITY_COLORS[c.rarity] ? 1 : 1;
-    void rb;
     setFont(this.ctx, 13, true);
     var rw = this.ctx.measureText(c.rarity).width + 20;
     var total = nw + 8 + rw;
@@ -1831,8 +1694,8 @@
     var c = enc.creature;
     var retry = this.services.daily.canRetry();
     var artH = 220;
-    var artW = Math.min(180, artH * 0.75);
-    artH = artW / 0.75;
+    var artW = Math.min(215, artH);
+    artH = artW;
     var blockH = 30 + 16 + artH + 12 + 20 + 20 + 52 + 10 + 50;
     var top = Math.max(30, (H - blockH) / 2);
     this.text("它跑掉了", W / 2, top + 15, 22, COLORS.text, "center", true);
@@ -1888,7 +1751,7 @@
       if (y > H || y + cellH < headerBottom) return;
       var owned = album[c.id];
       var artH = cellW * 0.92;
-      var artW = artH * 0.75;
+      var artW = Math.min(300, artH);
       var artX = x + (cellW - artW) / 2;
       var artY = y + 4;
       ctx.save();
@@ -1916,15 +1779,17 @@
     ctx.fillStyle = COLORS.bg;
     ctx.fillRect(0, 0, W, headerBottom);
     this.drawBack("← 首页", m, y0);
-    this.text("百宝册 " + this.services.album.progressText(), W - m, y0, 16, COLORS.text, "right", true);
-    this.text("收藏的是角色形象本身（非卡牌框）。养成后续再做。", m, y0 + 30, 13, COLORS.muted, "left");
+    var heading = "百宝册 " + this.services.album.progressText();
+    this.text(heading, W - m, y0, 18, COLORS.text, "right", true);
+    doodle.fit(ctx, this.images.book, W - m - ctx.measureText(heading).width - 36, y0 - 14, 30, 28);
+    this.text("点开已收录的宝贝，看看第一次相遇的地方。", m, y0 + 30, 13, COLORS.muted, "left");
     // 系列分页
     var tx = m;
     var ty = tabsY;
     data.SERIES_ORDER.forEach(function (sr) {
       setFont(ctx, 13, sr === series);
-      var tw = ctx.measureText(sr).width + 24;
-      roundRectPath(ctx, tx, ty - 16, tw, 32, 16);
+      var tw = ctx.measureText(sr).width + 21;
+      roundRectPath(ctx, tx, ty - 16, tw, 32, 8);
       if (sr === series) {
         ctx.fillStyle = COLORS.accent;
         ctx.fill();
@@ -1935,7 +1800,7 @@
         ctx.strokeStyle = COLORS.border;
         ctx.stroke();
       }
-      self.text(sr, tx + tw / 2, ty, 13, sr === series ? "#1a1020" : COLORS.text, "center", sr === series);
+      self.text(sr, tx + tw / 2, ty, 13, COLORS.text, "center", sr === series);
       self.buttons.push({ id: "tab:" + sr, x: tx, y: ty - 16, w: tw, h: 32, label: sr });
       tx += tw + 6;
     });
@@ -1968,7 +1833,7 @@
     var top = y0 + 24;
     var avail = btnY - 16 - top;
     var artH = Math.max(140, Math.min(340, avail - 170));
-    var artW = artH * 0.75;
+    var artW = Math.min(300, artH);
     var artY = top + Math.max(0, (avail - artH - 170) / 2);
     this.drawCreature(c, (W - artW) / 2, artY, artW, artH, "normal");
     var ty = artY + artH + 10;
@@ -1986,7 +1851,6 @@
     var date = formatShanghai(entry.firstCaughtAt);
     this.text("首次：" + date, W / 2, ty + 10, 13, COLORS.muted);
     this.text("场景：" + sceneLabel(entry.firstCaughtScene), W / 2, ty + 30, 13, COLORS.muted);
-    if (c.placeholder) this.badge("占位形象", W / 2, ty + 52);
     this.drawButton("share", "晒一下", m, btnY, W - m * 2, 50, "secondary");
   };
 
@@ -1994,7 +1858,7 @@
     var ctx = this.ctx;
     var W = DESIGN_WIDTH;
     var H = this.designHeight;
-    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.fillStyle = "rgba(29,37,70,0.37)";
     ctx.fillRect(0, 0, W, H);
     var mw = W - 64;
     setFont(ctx, 15, false);
@@ -2006,8 +1870,8 @@
     roundRectPath(ctx, mx, my, mw, mh, 16);
     ctx.fillStyle = COLORS.panel;
     ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "#4a4058";
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLORS.border;
     ctx.stroke();
     for (var i = 0; i < lines.length; i++) {
       this.text(lines[i], W / 2, my + 28 + lineH / 2 + i * lineH, 15, COLORS.text);
@@ -2037,6 +1901,15 @@
     ctx.fillStyle = COLORS.bg;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(k, 0, 0, k, 0, 0);
+
+    ctx.save();
+    ctx.fillStyle = "#ffcfda";
+    ctx.fillRect(7, 0, 1, this.designHeight);
+    ctx.fillStyle = "#bed5f1";
+    for (var lineY = 8; lineY < this.designHeight; lineY += 22) {
+      ctx.fillRect(DESIGN_WIDTH - 7, lineY, 2, 2);
+    }
+    ctx.restore();
 
     // 读取失败后若存储已恢复，借每次重绘重新读取，把读取失败期间的新进度与原来保存的数据合并写回
     var storageKeys = this.services.storage;

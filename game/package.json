@@ -2,7 +2,7 @@
   "name": "baos-dream-game",
   "private": true,
   "version": "0.1.0",
-  "description": "宝的梦 — 浏览器可玩 MVP（占位美术，可迁移到 Cocos Creator / 微信小游戏）",
+  "description": "宝的梦 — 浏览器可玩 MVP（彩色涂鸦风，可迁移到 Cocos Creator / 微信小游戏）",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",

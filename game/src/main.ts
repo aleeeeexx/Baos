@@ -1,5 +1,4 @@
 import {
-  CREATURES,
   SERIES_ORDER,
   getCreature,
   creaturesBySeries,
@@ -38,7 +37,6 @@ const PRIVACY_KEY = "baos_privacy_ok_v1";
 const root = document.getElementById("screen")!;
 
 let screen: Screen = { id: "home" };
-let pendingEncounter: Encounter | null = null;
 let albumSeries: Series = "地铁";
 
 function go(next: Screen) {
@@ -56,22 +54,22 @@ function raritySpan(r: string) {
   return '<span class="rarity ' + r + '">' + r + "</span>";
 }
 
-function artBlock(c: Creature, big = true) {
-  const src = creatureSrc(c);
-  const cls = big ? "creature-art" : "";
-  const badge = c.placeholder
-    ? '<div class="placeholder-badge">占位美术 · 后续替换</div>'
-    : "";
-  return (
-    '<img class="' +
-    cls +
-    '" src="' +
-    src +
-    '" alt="' +
-    c.name +
-    '" />' +
-    badge
-  );
+function artBlock(c: Creature) {
+  return `<img class="creature-art" src="${creatureSrc(c)}" alt="${c.name}" />`;
+}
+
+function showNote(title: string, message: string, creature?: Creature) {
+  const dialog = el(`<dialog class="modal">
+    <h2></h2>
+    ${creature ? artBlock(creature) : ""}
+    <p class="muted"></p>
+    <form method="dialog"><button class="btn">知道了</button></form>
+  </dialog>`) as HTMLDialogElement;
+  dialog.querySelector("h2")!.textContent = title;
+  dialog.querySelector("p")!.textContent = message;
+  root.appendChild(dialog);
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  dialog.showModal();
 }
 
 function renderPrivacyIfNeeded(): boolean {
@@ -94,30 +92,27 @@ function renderPrivacyIfNeeded(): boolean {
 
 function renderHome() {
   const left = remainingScans();
-  const scanLabel =
-    left > 0 ? "扫描" : "看视频 +1 次（占位）";
+  const scanLabel = left > 0 ? "扫 描" : "看视频 +1 次（模拟）";
   root.innerHTML = "";
-  const node = el(`<div>
-    <div class="title">宝的梦</div>
+  const node = el(`<div class="home">
+    <h1><img class="logo" src="/doodle/logo.jpg" alt="宝的梦" /></h1>
     <p class="subtitle">扫描身边环境，捕捉原创梗怪</p>
     <div class="hero">
-      <img class="creature-art" src="/creatures/dianche-zhi-lang.jpg" alt="主视觉占位" />
-      <div class="placeholder-badge">丑萌 3D 占位风格 · 可替换</div>
+      ${artBlock(getCreature("dianche-zhi-lang")!)}
     </div>
-    <div class="stat">今日剩余扫描 <strong>${left}</strong> / ${DAILY_LIMITS.FREE_SCANS}+广告</div>
+    <div class="stat">今日剩余扫描 <strong>${left}</strong> / ${DAILY_LIMITS.FREE_SCANS} 次</div>
     <button class="btn" id="btn-scan">${scanLabel}</button>
-    <div class="nav-grid" style="margin-top:10px">
-      <button class="btn secondary" id="btn-album">百宝册（${progressText()}）</button>
-      <button class="btn secondary" id="btn-limited">本周限定（占位）</button>
+    <div class="row">
+      <button class="btn secondary" id="btn-album">百宝册 <small>${progressText()}</small></button>
+      <button class="btn pink" id="btn-limited">本周限定</button>
     </div>
-    <p class="muted" style="text-align:center;margin-top:8px">真实拍照识别（本地后端 · 智谱 GLM-4.6V-FlashX）；广告 / 云开发为占位</p>
   </div>`);
   root.appendChild(node);
   node.querySelector("#btn-scan")!.addEventListener("click", () => {
     if (remainingScans() <= 0) {
       const r = grantAdScan();
-      alert(r.ok ? "已模拟观看激励视频，+1 次扫描" : r.reason);
       render();
+      showNote("今日扫描", r.ok ? "已模拟观看激励视频，+1 次扫描" : r.reason ?? "暂时无法增加扫描次数");
       return;
     }
     go({ id: "scan" });
@@ -126,7 +121,8 @@ function renderHome() {
     go({ id: "album", series: albumSeries });
   });
   node.querySelector("#btn-limited")!.addEventListener("click", () => {
-    alert("本周限定入口占位：圣诞牛马（办公室 / SR）。未接通倒计时与云配置。");
+    const c = getCreature("shengdan-niuma")!;
+    showNote("本周限定", `${c.name} · ${c.rarity}\n仅供预览，暂时无法通过扫描获得。`, c);
   });
   renderPrivacyIfNeeded();
 }
@@ -136,12 +132,12 @@ function renderScan() {
   const node = el(`<div>
     <div class="topbar">
       <button class="back" id="back">← 返回</button>
-      <span class="chip">真实识别</span>
+      <span class="chip">拍照识别</span>
     </div>
     <h2>扫描</h2>
-    <p class="muted">拍一张身边的环境，AI 判断这是地铁、办公室、家还是马路，然后刷出对应的宝贝。AI 认定什么就是什么，不需要确认，也不能手动选场景。</p>
-    <div class="cardish scan-actions" style="margin-top:12px">
-      <div class="scan-frame" aria-hidden="true">📷</div>
+    <p class="muted">拍下身边的环境，看看附近藏着哪只宝贝。</p>
+    <div class="scan-actions" style="margin-top:12px">
+      <div class="scan-frame" aria-hidden="true"><img src="/doodle/camera.jpg" alt="" /></div>
       <button class="btn" id="btn-camera">拍照</button>
       <button class="btn secondary" id="btn-album">从相册选一张</button>
       <input type="file" accept="image/*" capture="environment" id="file-camera" hidden />
@@ -167,8 +163,8 @@ function renderScan() {
 
 function startRecognize(photo: Blob) {
   if (remainingScans() <= 0) {
-    alert("今日扫描次数不足");
     go({ id: "home" });
+    showNote("今日扫描", "今日扫描次数不足");
     return;
   }
   // 识别成功（含 unknown）后才扣次数；失败 / 超时不扣
@@ -194,7 +190,6 @@ async function runRecognize(photo: Blob) {
     go({ id: "unknown" });
     return;
   }
-  pendingEncounter = encounter;
   go({ id: "encounter", encounter });
 }
 
@@ -204,6 +199,7 @@ function renderRecognizing() {
   root.innerHTML = "";
   root.appendChild(
     el(`<div class="hero">
+      <img class="spot" src="/doodle/camera.jpg" alt="" />
       <div class="spinner"></div>
       <h2>识别中…</h2>
       <p class="muted">AI 正在看这是哪</p>
@@ -215,11 +211,13 @@ function renderRecognizing() {
 function renderError(message: string) {
   root.innerHTML = "";
   const node = el(`<div class="hero">
+    <img class="spot" src="/doodle/fangdai-long.jpg" alt="" />
     <h2>识别失败</h2>
-    <p class="muted" style="text-align:center;line-height:1.6">${message}，请重试。<br/>本次不扣扫描次数。</p>
+    <p class="muted" style="text-align:center;line-height:1.6"><span></span>，请重试。<br/>本次不扣扫描次数。</p>
     <button class="btn" id="retry">重新拍一张</button>
     <button class="btn secondary" id="home">回首页</button>
   </div>`);
+  node.querySelector("p span")!.textContent = message;
   root.appendChild(node);
   node.querySelector("#retry")!.addEventListener("click", () => go({ id: "scan" }));
   node.querySelector("#home")!.addEventListener("click", () => go({ id: "home" }));
@@ -228,6 +226,7 @@ function renderError(message: string) {
 function renderUnknown() {
   root.innerHTML = "";
   const node = el(`<div class="hero">
+    <img class="spot" src="/doodle/lukou-ge.jpg" alt="" />
     <h2>看不太清</h2>
     <p class="muted" style="text-align:center;line-height:1.6">无法判断场景，请重新拍一张。<br/>（不会手动选场景）</p>
     <button class="btn" id="retry">重新拍一张</button>
@@ -266,7 +265,7 @@ function renderCatch(encounter: Encounter) {
       <span>${c.name} ${raritySpan(c.rarity)}</span>
     </div>
     <div class="hero" style="min-height:180px">
-      <img class="creature-art" style="width:min(200px,60%)" src="${creatureSrc(c)}" alt="${c.name}" />
+      <img class="creature-art" src="${creatureSrc(c)}" alt="${c.name}" />
       <p class="muted">点屏幕停下指针</p>
     </div>
     <div class="timing-wrap">
@@ -340,7 +339,7 @@ function renderSuccess(encounter: Encounter, entry: OwnedEntry, isNew: boolean) 
       <p class="flavor">「${c.flavorText}」</p>
       <p class="muted">${c.no} · ${c.series} · ${sceneDisplayLabel(encounter.scene)}</p>
     </div>
-    <button class="btn secondary" id="share">晒一下（占位）</button>
+    <button class="btn secondary" id="share">晒一下</button>
     <div class="row" style="margin-top:10px">
       <button class="btn secondary" id="again">再扫一次</button>
       <button class="btn" id="album">去百宝册</button>
@@ -349,15 +348,7 @@ function renderSuccess(encounter: Encounter, entry: OwnedEntry, isNew: boolean) 
   </div>`);
   root.appendChild(node);
   node.querySelector("#share")!.addEventListener("click", () => {
-    alert(
-      "晒图占位：我在" +
-        sceneDisplayLabel(encounter.scene) +
-        "抓到了 " +
-        c.rarity +
-        " " +
-        c.name +
-        "！（未接通微信分享）",
-    );
+    showNote("晒一下", `我在${sceneDisplayLabel(encounter.scene)}抓到了 ${c.rarity} ${c.name}！\n浏览器版仅供预览。`, c);
   });
   node.querySelector("#again")!.addEventListener("click", () => go({ id: "scan" }));
   node.querySelector("#album")!.addEventListener("click", () =>
@@ -372,10 +363,10 @@ function renderFlee(encounter: Encounter) {
   root.innerHTML = "";
   const node = el(`<div class="hero">
     <h2>它跑掉了</h2>
-    <img class="creature-art" style="width:min(180px,55%);opacity:.55" src="${creatureSrc(c)}" alt="" />
+    <img class="creature-art" style="opacity:.55" src="${creatureSrc(c)}" alt="" />
     <p class="muted">${c.name} 溜走了</p>
     <button class="btn" id="retry" ${retry.ok ? "" : "disabled"}>
-      ${retry.kind === "free" ? "再试一次（今日免费）" : retry.kind === "ad" ? "看视频再试（占位）" : "今日再试已用完"}
+      ${retry.kind === "free" ? "再试一次（今日免费）" : retry.kind === "ad" ? "看视频再试（模拟）" : "今日再试已用完"}
     </button>
     <button class="btn secondary" id="home">返回首页</button>
   </div>`);
@@ -383,7 +374,6 @@ function renderFlee(encounter: Encounter) {
   node.querySelector("#retry")!.addEventListener("click", () => {
     const r = canRetry();
     if (!r.ok || r.kind === "none") return;
-    if (r.kind === "ad") alert("已模拟观看激励视频（未接通微信广告）");
     consumeRetry(r.kind);
     go({ id: "catch", encounter });
   });
@@ -401,7 +391,7 @@ function renderAlbum(series: Series) {
       <button class="back" id="back">← 首页</button>
       <strong>百宝册 ${progressText()}</strong>
     </div>
-    <p class="muted">收藏的是角色形象本身（非卡牌框）。养成后续再做。</p>
+    <p class="muted">点开已收录的宝贝，看看第一次相遇的地方。</p>
     <div class="album-tabs" id="tabs"></div>
     <p class="stat" style="margin:8px 0">${series} ${ownedInSeries} / ${list.length}</p>
     <div class="album-grid" id="grid"></div>
@@ -419,7 +409,8 @@ function renderAlbum(series: Series) {
   const grid = node.querySelector("#grid")!;
   for (const c of list) {
     const owned = album[c.id];
-    const cell = document.createElement("div");
+    const cell = document.createElement("button");
+    cell.disabled = !owned;
     cell.className = "album-cell" + (owned ? "" : " locked");
     if (owned) {
       cell.innerHTML =
@@ -434,8 +425,7 @@ function renderAlbum(series: Series) {
       cell.addEventListener("click", () => go({ id: "detail", creatureId: c.id }));
     } else {
       cell.innerHTML =
-        '<div class="ph" style="display:flex;align-items:center;justify-content:center;font-size:28px;opacity:.35">?</div>' +
-        '<div class="name">？？？</div>' +
+        `<img src="/doodle/locked/${c.id}.png" alt="未收录的宝贝剪影" />` +
         '<div class="muted" style="font-size:10px">据说在' +
         c.scenes.map((sc) => sceneDisplayLabel(sc)).join("/") +
         "出没</div>";
@@ -466,20 +456,21 @@ function renderDetail(creatureId: string) {
       <p class="muted">${c.series} · 拥有 ×${entry.count}</p>
       <p class="flavor">「${c.flavorText}」</p>
       <p class="muted">首次：${date}<br/>场景：${sceneDisplayLabel(entry.firstCaughtScene)}</p>
-      ${c.placeholder ? '<div class="placeholder-badge">占位形象</div>' : ""}
     </div>
-    <button class="btn secondary" id="share">晒一下（占位）</button>
+    <button class="btn secondary" id="share">晒一下</button>
   </div>`);
   root.appendChild(node);
   node.querySelector("#back")!.addEventListener("click", () =>
     go({ id: "album", series: c.series }),
   );
   node.querySelector("#share")!.addEventListener("click", () => {
-    alert("晒图占位（未接通微信分享）");
+    showNote("晒一下", `${c.name} · ${c.rarity}\n浏览器版仅供预览。`, c);
   });
 }
 
 function render() {
+  root.scrollTop = 0;
+  root.dataset.page = screen.id;
   switch (screen.id) {
     case "home":
       renderHome();

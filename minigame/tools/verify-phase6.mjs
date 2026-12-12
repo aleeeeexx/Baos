@@ -406,7 +406,17 @@ try {
   check("主流程：识别成功扣 1 次，剩余 4", s.remaining === 4, s.remaining);
   const successImg = await page.evaluate((id) => { const im = window.__BAOS_GAME__.images[id]; return !!(im && im.__loaded && im.width > 0); }, mainCreature.id);
   const successLabels = countFill(s, "占位美术 · 后续替换");
-  check("收录成功页：「占位美术 · 后续替换」只出现一次（无图角色画在形象里，有图角色用标签）", successLabels === 1, { creature: mainCreature.id, hasImage: successImg, count: successLabels });
+  check("收录成功页加载了涂鸦图且没有占位标签", successImg && successLabels === 0, { creature: mainCreature.id, hasImage: successImg, count: successLabels });
+  const missingArt = await page.evaluate((ids) => ids.filter((id) => {
+    const img = window.__BAOS_GAME__.images[id];
+    return !img || !img.__loaded || !img.width;
+  }), creatureData.CREATURES.map(c => c.id));
+  check("全图鉴角色插图均已加载", missingArt.length === 0, missingArt);
+  const missingMasks = await page.evaluate((ids) => ids.filter((id) => {
+    const img = window.__BAOS_GAME__.images["locked/" + id];
+    return !img || !img.__loaded || !img.width;
+  }), creatureData.CREATURES.map(c => c.id));
+  check("全图鉴未收录剪影均已加载", missingMasks.length === 0, missingMasks);
   await shot("07-success");
   await tap("album");
   s = await state();
@@ -428,7 +438,7 @@ try {
   check("收集形式：界面文字不出现卡片 / 卡牌", cardLike.length === 0, cardLike);
   await shot("09-detail");
 
-  // 有图角色的收录成功页：形象里没有占位文字，页面标签显示一次
+  // 再次捕获后也不应显示旧美术标签
   for (const c of creatureData.CREATURES.filter((c) => c.image)) {
     await tap("back");
     await tap("back");
@@ -443,7 +453,7 @@ try {
     await stopCatchWhen(true);
     s = await waitScreen("success");
     const n = countFill(s, "占位美术 · 后续替换");
-    check(`收录成功页（有图角色 ${c.name}）：「占位美术 · 后续替换」标签显示一次`, s.encounter.id === c.id && n === 1, { id: s.encounter.id, count: n });
+    check(`收录成功页（有图角色 ${c.name}）：没有旧美术标签`, s.encounter.id === c.id && n === 0, { id: s.encounter.id, count: n });
     await shot("07b-success-with-image");
     break;
   }
