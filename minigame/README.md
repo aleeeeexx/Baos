@@ -1,0 +1,72 @@
+# 宝的梦 · 微信小游戏（minigame/）
+
+这是从浏览器版 `game/` 迁移过来的微信小游戏工程，使用原生 Canvas，不依赖 Cocos Creator。迁移方案见 [`docs/07-小游戏迁移方案.md`](../docs/07-小游戏迁移方案.md)。
+
+**当前状态：** Phase 1 到 Phase 6 的代码和本地模拟验证已完成。**还没有在微信开发者工具或真机上运行过**，因为开发环境（Linux）没有微信开发者工具。下面“必须由你在自己的电脑上完成”一节列出了需要你来做的步骤。
+
+## 工程结构
+
+| 文件 | 说明 |
+| --- | --- |
+| `game.js` | 入口，包含 12 个页面的界面和流程 |
+| `game.json` | 小游戏配置（竖屏） |
+| `project.config.json` | 开发者工具项目配置，`compileType: "game"`，appid 为测试用的 `touristappid` |
+| `src/data/` | 角色内容表、内嵌的占位图 |
+| `src/logic/` | 抽怪、捕捉、百宝册、每日次数、存储适配（从 `game/src` 移植，规则一致） |
+| `src/platform/` | 拍照 / 选图、压缩、识别调用 |
+| `tests/`、`tools/` | 本地自动化测试和验证脚本（发布时可以不打包） |
+| `../cloudfunctions/scan/` | 识别云函数，**尚未部署** |
+
+## 用微信开发者工具打开（需要在你自己的电脑上做）
+
+1. 在 Windows 或 macOS 上安装微信开发者工具（没有 Linux 版）。
+2. 把整个仓库放到这台电脑上。
+3. 打开微信开发者工具，选择「小游戏」，点「导入项目」：
+   - 目录选择仓库里的 **`minigame/`** 文件夹（不是仓库根目录，也不是 `game/`）。
+   - AppID 可以先用测试号（`project.config.json` 里是 `touristappid`），或者填你自己的小游戏 AppID。
+   - 后端服务选「不使用云服务」（开发默认走本地识别后端）。
+4. 打开后，开发者工具会编译并在模拟器里运行 `game.js`，应该看到首页「宝 的 梦」。
+
+## 识别服务
+
+- **开发默认（`local`）**：照片压缩后 POST 到 `http://127.0.0.1:5173/api/scan`。需要先在电脑上启动浏览器版后端：`cd game && npm install && npm run dev`。开发者工具里访问本地地址，需要关闭域名校验（`project.config.json` 已设 `urlCheck: false`）。
+- **真机预览**：手机上的 `127.0.0.1` 指手机本身，要把地址改成开发电脑的局域网地址，见 `README-phase4.md`。
+- **正式（`cloud`）**：上传到云存储，再调用云函数 `scan`。需要先部署云开发，见 [`../cloudfunctions/README.md`](../cloudfunctions/README.md)。
+- API Key 只放在后端或云开发环境变量里，不写进小游戏客户端，也不要写进仓库。
+
+## 必须由你在自己的电脑上完成的步骤
+
+1. 安装微信开发者工具，按上面的方法导入 `minigame/`。
+2. 在模拟器里走一遍主流程和失败路径，确认界面、触摸和动画正常。
+3. 用开发者工具的「预览」生成二维码，在真机上测试拍照、相册选图、存储和前后台切换。
+4. 开通微信云开发，部署 `cloudfunctions/scan`，配置模型 Key 的环境变量和云存储权限，然后把识别切到 `cloud` 模式。
+5. 接入真实分享（`wx.shareAppMessage`）和真实激励视频广告（`wx.createRewardedVideoAd`）。目前这两个功能，以及本周限定，都是占位。
+
+## 本地自动化测试（在开发环境运行，用模拟的微信对象，不调用真实模型）
+
+```bash
+cd game && npm install && cd ..          # 测试脚本用到 game/ 里的依赖（puppeteer-core、esbuild）
+node minigame/tools/verify-phase1.mjs
+node minigame/tests/phase2.test.mjs
+node minigame/tools/verify-phase3.mjs
+node --test minigame/tests/phase4.test.mjs
+node minigame/tools/verify-phase4.mjs
+node --test minigame/tests/phase5.test.mjs
+node minigame/tools/verify-phase5.mjs
+node --test minigame/tests/phase6.test.mjs
+node minigame/tools/verify-phase6.mjs
+cd game && npm run build                # 确认浏览器版仍可构建
+```
+
+截图默认输出到 `/workspace/baos-minigame-preview/`。
+
+## 已知限制和说明
+
+- 没有在微信开发者工具或真机上运行过；`wx` 接口、存储、拍照和网络都是本地模拟。
+- 云函数 `scan` 没有部署到微信云开发。通义模型的请求格式没有真实调用过。
+- 分享、激励视频（看视频 +1 次、看视频再试）、本周限定仍是占位，点击只弹出「未接通」说明。
+- 百宝册里未获得的角色使用通用剪影，没有用各自的轮廓。
+- 详情页中，无图角色的形象里写着「占位美术 · 后续替换」，下方另有「占位形象」标签，与浏览器版一致。
+- 存储读取失败期间，本次运行的次数从 0 开始算，可能比当日剩余次数多用几次。读取恢复并合并后，已用次数可能超过当日上限；此时首页剩余显示 0，直接点扫描不会进入扫描页。但按钮此时是「看视频 +1 次（占位）」，按原有公式「剩余 = 5 + 广告加次 − 已用」计算：如果已用次数小于 5 + 广告加次上限（5 + 5 = 10），广告加次累计到 5 + 广告加次 > 已用次数后，剩余会重新大于 0，可以再扫描；已用次数达到 10 及以上时，广告加次用满也仍为 0。浏览器版 game/ 在已用次数超过上限时的行为相同。这里没有在读取失败期间禁止扫描，因为那样会让存储临时读不到时完全不能玩。
+- 如果运行环境没有 `wx.getStorageSync` / `wx.setStorageSync`，会退回内存存储，并在顶部提示。这种情况下隐私同意和进度在关闭游戏后都会丢失，因为没有地方可以保存。
+- 读取失败期间的新进度只保存在内存里。如果读取一直没有恢复就关闭游戏，这部分新进度会丢失，但原来保存的数据不会被覆盖。

@@ -15,6 +15,7 @@
 | --- | --- |
 | [`game/`](game/) | Vite + TypeScript 浏览器可玩版（本机验收用） |
 | [`cloudfunctions/`](cloudfunctions/) | 微信云函数骨架（scan/spawn 占位，Key 不进客户端） |
+| [`minigame/`](minigame/) | 微信小游戏工程（原生 Canvas）。用微信开发者工具打开的方法见 [`minigame/README.md`](minigame/README.md) |
 | [`cocos-skeleton/`](cocos-skeleton/) | 如何迁到 Cocos Creator / 微信小游戏的说明 |
 | [`docs/`](docs/) | 策划、PRD、技术方案、线框图 |
 
@@ -52,7 +53,11 @@ npm run dev
 - 后端成功响应里附带 `usage`（token 用量），服务端日志 `[scan]` 也会记录场景、token 用量和耗时，便于估算费用；不记录照片和 Key。
 - 正式上线时识别应放在微信云函数里调用（正式模型已定为通义 qwen3-vl-flash），API Key 只放云开发环境变量；本地中间件只用于开发测试。
 
-### 微信 / Cocos
+### 微信小游戏
+
+`minigame/` 是可以导入微信开发者工具的小游戏工程。打开方法、需要你在自己电脑上完成的步骤，以及尚未验证的事项，见 [`minigame/README.md`](minigame/README.md)。目前还没有在微信开发者工具或真机上运行过。
+
+### Cocos
 
 本构建环境没有 Cocos Creator 编辑器。请在本机用 Cocos 新建微信小游戏工程，复用 `game/src/data` 与 `game/src/logic`，详见 [`cocos-skeleton/README.md`](cocos-skeleton/README.md)。
 

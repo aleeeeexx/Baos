@@ -1,0 +1,16 @@
+{
+  "description": "宝的梦 微信小游戏（原生 Canvas）",
+  "appid": "touristappid",
+  "projectname": "baos-minigame",
+  "compileType": "game",
+  "libVersion": "latest",
+  "setting": {
+    "urlCheck": false,
+    "es6": false,
+    "enhance": false,
+    "minified": false,
+    "postcss": false
+  },
+  "simulatorPluginLibVersion": {},
+  "condition": {}
+}

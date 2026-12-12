@@ -1,0 +1,344 @@
+/**
+ * Phase 4：小游戏端识别调用。
+ *
+ * 流程（对照浏览器版 game/src/logic/scan.ts recognizePhoto）：
+ *   压缩照片（长边 ≤ 1024）→ 交给后端识别 → 把后端响应转成 outcome。
+ *   outcome 形状与浏览器版一致：
+ *     { ok: true, result: { scene, confidence, objects } }
+ *     { ok: false, reason: "timeout" | "network" | "server" | "bad_image", message }
+ *
+ * 后端两种（都不在客户端保存模型 Key）：
+ *   - "local"（开发默认）：wx.request POST 到本地识别后端（game 的 Vite 开发 / 预览服务器，POST /api/scan，body 为图片二进制）。
+ *   - "cloud"（正式）：wx.cloud.uploadFile 上传压缩照片 → wx.cloud.callFunction({ name: "scan" }) → 云函数识别后删除照片。
+ *     云函数尚未部署到微信云开发。
+ *
+ * Phase 5：
+ *   - 压缩过程加超时（photo.js，默认 15 秒），超时按「识别超时了」处理，不扣次数。
+ *   - 云模式客户端超时后，上传 / 云函数调用即使之后才完成，也不再继续调用云函数；
+ *     上传完成后由客户端删除这张照片，避免照片留在云存储。
+ *   config 可加 compressTimeoutMs。
+ *
+ * 开发时可用 globalThis.__BAOS_OPTIONS__.scan = { backend, endpoint, timeoutMs, cloudEnv } 切换。
+ * 失败时不回退到模拟结果。
+ */
+"use strict";
+
+var photoMod = require("./photo");
+
+var SCENES = ["subway", "office", "home", "street", "unknown"];
+var OBJECTS = ["delivery_rider", "delivery_bag", "delivery_box"];
+
+/** 本地识别后端地址（开发用）。真机上 127.0.0.1 指向手机本身，需改成开发电脑的局域网地址并配置合法域名。 */
+var DEFAULT_ENDPOINT = "http://127.0.0.1:5173/api/scan";
+
+/** 客户端等待上限，与浏览器版一致（35 秒） */
+var SCAN_TIMEOUT_MS = 35000;
+
+var DEFAULT_CONFIG = {
+  backend: "local",
+  endpoint: DEFAULT_ENDPOINT,
+  timeoutMs: SCAN_TIMEOUT_MS,
+  cloudEnv: undefined,
+  compressTimeoutMs: photoMod.COMPRESS_TIMEOUT_MS,
+};
+
+function validResult(data) {
+  if (!data || typeof data !== "object") return null;
+  if (typeof data.scene !== "string" || SCENES.indexOf(data.scene) === -1) return null;
+  var objects = Array.isArray(data.objects)
+    ? data.objects.filter(function (o) {
+        return typeof o === "string" && OBJECTS.indexOf(o) !== -1;
+      })
+    : [];
+  return { scene: data.scene, confidence: typeof data.confidence === "number" ? data.confidence : 0, objects: objects };
+}
+
+function fail(reason, message) {
+  return { ok: false, reason: reason, message: message };
+}
+
+/** 后端错误 → outcome，对照 scan.ts */
+function errorOutcome(status, data) {
+  var err = data && typeof data === "object" ? data : {};
+  if (err.error === "bad_image" || err.error === "bad_request") return fail("bad_image", "这张照片无法识别，请换一张");
+  if (err.error === "model_timeout" || status === 504) return fail("timeout", "识别超时了");
+  if (err.error === "model_busy") return fail("server", "识别服务有点忙");
+  return fail("server", "识别服务暂时不可用");
+}
+
+function parseBody(data) {
+  if (typeof data === "string") {
+    try {
+      return JSON.parse(data);
+    } catch (e) {
+      return null;
+    }
+  }
+  if (data && typeof ArrayBuffer !== "undefined" && data instanceof ArrayBuffer) {
+    try {
+      return JSON.parse(new TextDecoder("utf-8").decode(data));
+    } catch (e) {
+      return null;
+    }
+  }
+  return data && typeof data === "object" ? data : null;
+}
+
+/** 把后端响应（HTTP 状态码 + 响应体）转成 outcome */
+function outcomeFromResponse(status, data) {
+  var body = parseBody(data);
+  if (!(status >= 200 && status < 300)) return errorOutcome(status, body);
+  // 云函数总是返回成功调用，业务状态放在 statusCode
+  if (body && typeof body.statusCode === "number" && !(body.statusCode >= 200 && body.statusCode < 300)) {
+    return errorOutcome(body.statusCode, body);
+  }
+  if (body && body.error) return errorOutcome(status, body);
+  var result = validResult(body);
+  if (!result) return fail("server", "识别结果异常");
+  return { ok: true, result: result };
+}
+
+function isTimeoutError(err) {
+  var msg = String((err && (err.errMsg || err.message)) || "");
+  return /timeout|timed out/i.test(msg) || (err && err.code === "timeout");
+}
+
+/** 本地后端：wx.request 发送图片二进制 */
+function callLocal(wxObj, endpoint, bytes, mime, timeoutMs, hooks) {
+  return new Promise(function (resolve) {
+    if (!wxObj || typeof wxObj.request !== "function") {
+      resolve(fail("network", "网络连接失败"));
+      return;
+    }
+    var settled = false;
+    var task = null;
+    var timer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      try {
+        if (task && typeof task.abort === "function") task.abort();
+      } catch (e) {}
+      resolve(fail("timeout", "识别超时了"));
+    }, timeoutMs);
+    function done(outcome) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(outcome);
+    }
+    try {
+      task = wxObj.request({
+        url: endpoint,
+        method: "POST",
+        data: bytes,
+        header: { "content-type": mime || "image/jpeg" },
+        timeout: timeoutMs,
+        dataType: "json",
+        responseType: "text",
+        success: function (res) {
+          done(outcomeFromResponse(res && res.statusCode, res && res.data));
+        },
+        fail: function (err) {
+          done(isTimeoutError(err) ? fail("timeout", "识别超时了") : fail("network", "网络连接失败"));
+        },
+      });
+      if (hooks) hooks.task = task;
+    } catch (e) {
+      done(fail("network", "网络连接失败"));
+    }
+  });
+}
+
+function withTimeout(promise, timeoutMs) {
+  return new Promise(function (resolve, reject) {
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      var e = new Error("timeout");
+      e.code = "timeout";
+      reject(e);
+    }, timeoutMs);
+    promise.then(
+      function (v) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(v);
+      },
+      function (e) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(e);
+      }
+    );
+  });
+}
+
+function cloudCall(cloud, name, opts) {
+  return new Promise(function (resolve, reject) {
+    var o = {};
+    Object.keys(opts).forEach(function (k) {
+      o[k] = opts[k];
+    });
+    o.success = resolve;
+    o.fail = reject;
+    try {
+      cloud[name](o);
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
+
+/**
+ * 云函数：上传压缩照片 → 调用 scan → 返回 outcome。云函数负责删除照片。
+ *
+ * 客户端超时（或提前失败）后本次识别作废（abandoned）：
+ *   - 上传若在作废之后才完成：不再调用云函数，由客户端删除刚上传的照片；
+ *   - 云函数调用若在作废之后才返回 / 失败：客户端再删一次这张照片（云函数正常执行时它自己也会删）。
+ * 作废之前的失败沿用原逻辑：已拿到 fileID 时客户端尽力删除。
+ */
+function callCloud(wxObj, filePath, cfg, timeoutMs) {
+  var cloud = wxObj && wxObj.cloud;
+  if (!cloud || typeof cloud.uploadFile !== "function" || typeof cloud.callFunction !== "function") {
+    return Promise.resolve(fail("server", "识别服务暂时不可用"));
+  }
+  // 云函数只接受 1–8 个字母或数字的扩展名；其它情况统一用 jpg（云函数按文件内容判断图片格式，不看扩展名）
+  var ext = (/\.([a-z0-9]{1,8})$/i.exec(filePath) || [])[1] || "jpg";
+  var cloudPath = "scan/" + Date.now() + "-" + Math.floor(Math.random() * 1e9) + "." + ext.toLowerCase();
+  var envCfg = cfg.cloudEnv ? { env: cfg.cloudEnv } : undefined;
+  var uploadedId = "";
+  var abandoned = false;
+
+  function deleteUploaded(id) {
+    if (!id || typeof cloud.deleteFile !== "function") return;
+    try {
+      // deleteFile 可能返回 Promise；被拒绝时不能产生未处理的 rejection
+      var ret = cloud.deleteFile({ fileList: [id], config: envCfg });
+      if (ret && typeof ret.then === "function") {
+        ret.then(
+          function () {},
+          function () {}
+        );
+      }
+    } catch (e) {}
+  }
+
+  var run = cloudCall(cloud, "uploadFile", { cloudPath: cloudPath, filePath: filePath, config: envCfg }).then(function (up) {
+    var id = (up && up.fileID) || "";
+    if (abandoned) {
+      // 超时后上传才完成：不调用云函数，删除这张照片
+      deleteUploaded(id);
+      throw Object.assign(new Error("abandoned"), { code: "abandoned" });
+    }
+    uploadedId = id;
+    if (!uploadedId) throw new Error("上传失败");
+    return cloudCall(cloud, "callFunction", { name: "scan", data: { fileID: uploadedId }, config: envCfg }).then(
+      function (res) {
+        if (abandoned) deleteUploaded(uploadedId);
+        return res;
+      },
+      function (err) {
+        if (abandoned) deleteUploaded(uploadedId);
+        throw err;
+      }
+    );
+  });
+  // 作废后 run 的后续失败不再向外抛（避免未处理的 rejection）
+  run = run.then(
+    function (v) {
+      return v;
+    },
+    function (err) {
+      if (abandoned) return null;
+      throw err;
+    }
+  );
+
+  // 超时时同步作废（不等 promise 回调），这样超时之后才完成的上传一定能看到 abandoned
+  var timed = new Promise(function (resolve, reject) {
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      abandoned = true;
+      reject(Object.assign(new Error("timeout"), { code: "timeout" }));
+    }, timeoutMs);
+    run.then(
+      function (v) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(v);
+      },
+      function (e) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(e);
+      }
+    );
+  });
+
+  return timed.then(
+    function (res) {
+      return outcomeFromResponse(200, res && res.result);
+    },
+    function (err) {
+      abandoned = true;
+      // 超时或调用失败时，云函数可能没来得及删图；客户端尽力删除自己上传的照片
+      deleteUploaded(uploadedId);
+      if (isTimeoutError(err)) return fail("timeout", "识别超时了");
+      var msg = String((err && (err.errMsg || err.message)) || "");
+      if (/request:fail|network|网络/i.test(msg)) return fail("network", "网络连接失败");
+      return fail("server", "识别服务暂时不可用");
+    }
+  );
+}
+
+/**
+ * 创建识别器：recognizer(photo, source) -> Promise<outcome>
+ * config: { backend?: "local" | "cloud", endpoint?, timeoutMs?, cloudEnv? }
+ */
+function createRecognizer(wxObj, config) {
+  var cfg = {};
+  Object.keys(DEFAULT_CONFIG).forEach(function (k) {
+    cfg[k] = DEFAULT_CONFIG[k];
+  });
+  Object.keys(config || {}).forEach(function (k) {
+    if (config[k] !== undefined) cfg[k] = config[k];
+  });
+
+  return function recognize(photo) {
+    var timeoutMs = Number(cfg.timeoutMs) || SCAN_TIMEOUT_MS;
+    return photoMod.compressPhoto(wxObj, photo, { timeoutMs: Number(cfg.compressTimeoutMs) || undefined }).then(
+      function (c) {
+        if (cfg.backend === "cloud") return callCloud(wxObj, c.path, cfg, timeoutMs);
+        return photoMod.readFile(wxObj, c.path).then(
+          function (bytes) {
+            return callLocal(wxObj, cfg.endpoint, bytes, photoMod.mimeOfPath(c.path), timeoutMs);
+          },
+          function () {
+            return fail("bad_image", "这张照片无法读取，请换一张");
+          }
+        );
+      },
+      function (err) {
+        if (err && err.code === "timeout") return fail("timeout", "识别超时了");
+        return fail("bad_image", "这张照片无法读取，请换一张");
+      }
+    );
+  };
+}
+
+module.exports = {
+  SCENES: SCENES,
+  DEFAULT_ENDPOINT: DEFAULT_ENDPOINT,
+  SCAN_TIMEOUT_MS: SCAN_TIMEOUT_MS,
+  DEFAULT_CONFIG: DEFAULT_CONFIG,
+  validResult: validResult,
+  outcomeFromResponse: outcomeFromResponse,
+  createRecognizer: createRecognizer,
+};

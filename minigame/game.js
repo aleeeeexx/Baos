@@ -1,0 +1,1645 @@
+/**
+ * 宝的梦 — 微信小游戏原生 Canvas 入口
+ *
+ * Phase 1：工程骨架 + 首页。Phase 2：首页剩余次数读取每日次数逻辑。
+ * Phase 3：主流程界面。在 Canvas 上实现浏览器版 game/src/main.ts 已有的页面：
+ *   首页、隐私提示、扫描、识别中、识别失败、看不清请重拍、相遇、时机捕捉、收录成功、逃走、百宝册、宝贝详情。
+ *   流程、按钮和扣次数规则对照 main.ts；规则使用 src/ 下 Phase 2 移植的逻辑。
+ *   本阶段识别使用可注入的模拟识别器（默认模拟返回 subway），真实拍照和识别属于 Phase 4。
+ * Phase 4：拍照与识别。默认识别器和取图改为真实实现：
+ *   取图用 wx.chooseMedia（不支持时退回 wx.chooseImage）；照片压缩到长边 ≤ 1024；
+ *   识别交给后端（开发默认本地识别后端 /api/scan，正式为云函数 scan），客户端不保存模型 Key。
+ *   仍可用 __BAOS_OPTIONS__.recognizer / picker 注入模拟实现（Phase 3 验证脚本这样用）。
+ * Phase 5：存储、次数与占位能力收口。
+ *   存储写入失败时，本次运行继续使用刚写入的值，并在界面顶部显示提示条（不再静默退回内存）。
+ *   回到前台（wx.onShow）时重新读取每日次数，跨北京时间日期后自动重置。
+ *   分享、激励视频、本周限定仍是占位，界面标注「占位」/「未接通」。
+ *
+ * 运行环境：微信小游戏。全局对象 wx；上屏画布由第一次 wx.createCanvas() 返回。
+ * 不依赖 DOM / document / localStorage。
+ *
+ * 注入方式（供本地验证脚本 / Phase 4 接入真实识别）：
+ *   - 启动前设置 globalThis.__BAOS_OPTIONS__ = { recognizer, picker, storage, now, rng, scan }
+ *   scan: { backend: "local" | "cloud", endpoint, timeoutMs, cloudEnv }，见 src/platform/recognize.js
+ *   - 或启动后调用 globalThis.__BAOS_GAME__.setRecognizer(fn) / setPicker(fn)
+ *   recognizer(photo, source) -> Promise<outcome> | outcome
+ *     outcome 形状与浏览器版一致：{ ok: true, result: { scene, confidence, objects } } 或 { ok: false, reason, message }
+ *   picker(source, done)：source 为 "camera" | "album"；done(photo) 取得照片，done(null) 表示取消。
+ */
+(function (global) {
+  "use strict";
+
+  var DESIGN_WIDTH = 375; // 设计稿宽度（逻辑像素），高度随屏幕比例变化
+
+  var COLORS = {
+    bg: "#1a1520",
+    panel: "#2a2233",
+    panel2: "#352b40",
+    text: "#f4efe8",
+    muted: "#b8a9c4",
+    accent: "#ff6b4a",
+    accentText: "#ffffff",
+    border: "#4a3f55",
+    warn: "#ffc857",
+    link: "#7ad4ff",
+    ok: "#5dce7a",
+    zoneTop: "#6be08a",
+    zoneBottom: "#2ea85a",
+    flavor: "#f0e6d8",
+  };
+
+  var RARITY_COLORS = {
+    N: { bg: "#3a3f44", fg: "#9aa0a6" },
+    R: { bg: "#243a55", fg: "#7eb6ff" },
+    SR: { bg: "#3a2a55", fg: "#c9a0ff" },
+    SSR: { bg: "#554820", fg: "#ffd166" },
+  };
+
+  var PLACEHOLDER_COLORS = ["#6bcB77", "#ff6b6b", "#4ecdc4", "#ffe66d", "#a29bfe", "#fd79a8", "#74b9ff", "#e17055"];
+
+  var FONT_FAMILY =
+    '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Noto Serif CJK SC", sans-serif';
+
+  var PRIVACY_KEY = "baos_privacy_ok_v1";
+  var STORAGE_RECOVERY_INTERVAL_MS = 500; // 读取失败后重试读取存储的间隔
+
+  var servicesFactory = require("./src/platform/services");
+  var data = require("./src/data/creatures");
+  var dailyLimits = require("./src/logic/daily").DAILY_LIMITS;
+  var FREE_SCANS = dailyLimits.FREE_SCANS;
+  var photoMod = require("./src/platform/photo");
+  var recognizeMod = require("./src/platform/recognize");
+
+  var OPTIONS = global.__BAOS_OPTIONS__ || {};
+
+  function getWx() {
+    return typeof global.wx !== "undefined" ? global.wx : null;
+  }
+
+  function getScreenInfo() {
+    var wx = getWx();
+    var info = null;
+    if (wx && typeof wx.getWindowInfo === "function") {
+      try {
+        info = wx.getWindowInfo();
+      } catch (e) {
+        info = null;
+      }
+    }
+    if (!info && wx && typeof wx.getSystemInfoSync === "function") {
+      try {
+        info = wx.getSystemInfoSync();
+      } catch (e) {
+        info = null;
+      }
+    }
+    info = info || {};
+    var width = Number(info.windowWidth || info.screenWidth) || 375;
+    var height = Number(info.windowHeight || info.screenHeight) || 667;
+    var dpr = Number(info.pixelRatio) || 1;
+    var safeTop = 0;
+    var safeBottom = 0;
+    if (info.safeArea) {
+      safeTop = Math.max(0, Number(info.safeArea.top) || 0);
+      var bottom = Number(info.safeArea.bottom);
+      if (bottom > 0) safeBottom = Math.max(0, height - bottom);
+    }
+    if (info.statusBarHeight && !safeTop) safeTop = Number(info.statusBarHeight) || 0;
+    return { width: width, height: height, dpr: dpr, safeTop: safeTop, safeBottom: safeBottom };
+  }
+
+  function getMainCanvas() {
+    var wx = getWx();
+    if (wx && typeof wx.createCanvas === "function") {
+      return wx.createCanvas();
+    }
+    if (typeof global.canvas !== "undefined" && global.canvas) {
+      return global.canvas;
+    }
+    throw new Error("找不到画布：需要 wx.createCanvas() 或全局 canvas");
+  }
+
+  function createImageObj() {
+    var wx = getWx();
+    if (wx && typeof wx.createImage === "function") return wx.createImage();
+    if (typeof global.Image === "function") return new global.Image();
+    return null;
+  }
+
+  function raf(cb) {
+    if (typeof global.requestAnimationFrame === "function") return global.requestAnimationFrame(cb);
+    return setTimeout(function () {
+      cb(Date.now());
+    }, 16);
+  }
+
+  function nowMs() {
+    if (typeof performance !== "undefined" && performance && typeof performance.now === "function") return performance.now();
+    return Date.now();
+  }
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.closePath();
+  }
+
+  function setFont(ctx, size, bold) {
+    ctx.font = (bold ? "bold " : "") + size + "px " + FONT_FAMILY;
+  }
+
+  function hash(s) {
+    var h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return h;
+  }
+
+  /** 按字符换行（中文为主） */
+  function wrapText(ctx, text, maxWidth) {
+    var lines = [];
+    var paragraphs = String(text).split("\n");
+    for (var p = 0; p < paragraphs.length; p++) {
+      var para = paragraphs[p];
+      var line = "";
+      for (var i = 0; i < para.length; i++) {
+        var ch = para.charAt(i);
+        if (line && ctx.measureText(line + ch).width > maxWidth) {
+          lines.push(line);
+          line = ch;
+        } else {
+          line += ch;
+        }
+      }
+      lines.push(line);
+    }
+    return lines;
+  }
+
+  function ellipsize(ctx, text, maxWidth) {
+    if (ctx.measureText(text).width <= maxWidth) return text;
+    var s = text;
+    while (s.length > 0 && ctx.measureText(s + "…").width > maxWidth) s = s.slice(0, -1);
+    return s + "…";
+  }
+
+  function formatShanghai(ms) {
+    try {
+      var s = new Date(ms).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" });
+      if (s) return s;
+    } catch (e) {
+      /* fallthrough */
+    }
+    var d = new Date(ms + 8 * 3600 * 1000);
+    function p(n) {
+      return (n < 10 ? "0" : "") + n;
+    }
+    return (
+      d.getUTCFullYear() + "/" + (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + " " +
+      p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()) + ":" + p(d.getUTCSeconds())
+    );
+  }
+
+  var defaultRecognizer = null;
+  /** Phase 4 默认识别器：压缩照片后交给后端识别（Key 只在后端）。 */
+  function getDefaultRecognizer() {
+    if (!defaultRecognizer) defaultRecognizer = recognizeMod.createRecognizer(getWx(), OPTIONS.scan);
+    return defaultRecognizer;
+  }
+  function runDefaultRecognizer(photo, source) {
+    return getDefaultRecognizer()(photo, source);
+  }
+
+  /** Phase 4 默认取图：wx.chooseMedia 拍照 / 从相册选择。 */
+  function defaultPicker(source, done) {
+    photoMod.pickPhoto(getWx(), source, function (photo) {
+      done(photo);
+    });
+  }
+
+  function Game() {
+    this.canvas = getMainCanvas();
+    this.ctx = this.canvas.getContext("2d");
+    this.buttons = [];
+    this.overlayButtons = [];
+    this.texts = [];
+    this.services = servicesFactory.createServices(getWx(), { storage: OPTIONS.storage, now: OPTIONS.now });
+    // Phase 6：隐私同意不需要合并，读取失败期间只记在内存，读取恢复后由存储层直接补写
+    if (this.services.storage && typeof this.services.storage.registerPlainKey === "function") {
+      this.services.storage.registerPlainKey(PRIVACY_KEY);
+    }
+    this.remainingScans = FREE_SCANS;
+    this.lastTap = null;
+    this.screen = { id: "home" };
+    this.albumSeries = "地铁";
+    this.dialog = null;
+    this.afterDialog = null; // 关闭提示框后才执行的动作（逃走页「看视频再试」，与浏览器版 alert 关闭后再继续一致）
+    this.catch = null;
+    this.scrollY = 0;
+    this.maxScroll = 0;
+    this.touch = null;
+    this.recognizer = OPTIONS.recognizer || runDefaultRecognizer;
+    this.picker = OPTIONS.picker || defaultPicker;
+    this.rng = OPTIONS.rng || undefined;
+    this.images = {};
+    this.recognizeToken = 0;
+    this.animRunning = false;
+    this.resize();
+    this.bindEvents();
+    this.loadImages();
+    this.render();
+  }
+
+  Game.prototype.setRecognizer = function (fn) {
+    this.recognizer = typeof fn === "function" ? fn : runDefaultRecognizer;
+  };
+
+  Game.prototype.setPicker = function (fn) {
+    this.picker = typeof fn === "function" ? fn : defaultPicker;
+  };
+
+  Game.prototype.loadImages = function () {
+    var self = this;
+    var embedded = require("./src/data/images").IMAGES;
+    var paths = { hero: embedded["creatures/dianche-zhi-lang.jpg"] };
+    data.CREATURES.forEach(function (c) {
+      if (c.image) paths[c.id] = embedded[c.image.replace(/^\/+/, "")];
+    });
+    Object.keys(paths).forEach(function (key) {
+      var img = createImageObj();
+      if (!img) return;
+      img.onload = function () {
+        img.__loaded = true;
+        self.render();
+      };
+      img.onerror = function () {
+        img.__failed = true;
+      };
+      if (!paths[key]) return;
+      img.src = paths[key];
+      self.images[key] = img;
+    });
+  };
+
+  /** 按屏幕尺寸计算缩放：以设计宽度 375 为基准，物理像素 = 逻辑像素 × dpr */
+  Game.prototype.resize = function () {
+    var s = getScreenInfo();
+    this.screenInfo = s;
+    this.scale = s.width / DESIGN_WIDTH;
+    this.designHeight = s.height / this.scale;
+    this.canvas.width = Math.round(s.width * s.dpr);
+    this.canvas.height = Math.round(s.height * s.dpr);
+  };
+
+  Game.prototype.bindEvents = function () {
+    var self = this;
+    var wx = getWx();
+    if (!wx) return;
+    function guard(fn) {
+      return function (e) {
+        try {
+          fn(e);
+        } catch (err) {
+          if (typeof console !== "undefined") console.warn("touch error", err);
+        }
+      };
+    }
+    if (typeof wx.onTouchStart === "function") {
+      wx.onTouchStart(guard(function (e) {
+        self.onTouchStart(e);
+      }));
+    }
+    if (typeof wx.onTouchMove === "function") {
+      wx.onTouchMove(guard(function (e) {
+        self.onTouchMove(e);
+      }));
+    }
+    if (typeof wx.onTouchEnd === "function") {
+      wx.onTouchEnd(guard(function (e) {
+        self.onTouchEnd(e);
+      }));
+    }
+    if (typeof wx.onTouchCancel === "function") {
+      wx.onTouchCancel(guard(function () {
+        self.touch = null;
+      }));
+    }
+    if (typeof wx.onWindowResize === "function") {
+      wx.onWindowResize(function () {
+        self.resize();
+        self.render();
+      });
+    }
+    // Phase 5：回到前台时重绘，首页 / 扫描页重新读取每日次数（跨北京时间日期后会重置）
+    if (typeof wx.onShow === "function") {
+      wx.onShow(function () {
+        try {
+          self.render();
+        } catch (e) {
+          if (typeof console !== "undefined") console.warn("onShow render error", e);
+        }
+      });
+    }
+  };
+
+  Game.prototype.pointOf = function (e, end) {
+    var list = end ? (e && (e.changedTouches || e.touches)) : e && e.touches;
+    var t = list && list[0];
+    if (!t) return null;
+    var cx = t.clientX != null ? t.clientX : t.x;
+    var cy = t.clientY != null ? t.clientY : t.y;
+    if (cx == null || cy == null) return null;
+    return { x: cx / this.scale, y: cy / this.scale };
+  };
+
+  function hit(b, x, y) {
+    return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+  }
+
+  /**
+   * 触摸开始：记录位置，不立即触发（便于百宝册滚动）。
+   * 捕捉页例外：与浏览器版 pointerdown 一样，按下即停。
+   */
+  Game.prototype.onTouchStart = function (e) {
+    var p = this.pointOf(e, false);
+    if (!p) return;
+    this.touch = { x0: p.x, y0: p.y, x: p.x, y: p.y, moved: false, scroll0: this.scrollY };
+    if (this.screen.id === "catch" && !this.overlayOpen()) {
+      this.touch.consumed = true;
+      this.handleTap(p.x, p.y);
+    }
+  };
+
+  Game.prototype.onTouchMove = function (e) {
+    if (!this.touch || this.touch.consumed) return;
+    var p = this.pointOf(e, false);
+    if (!p) return;
+    this.touch.x = p.x;
+    this.touch.y = p.y;
+    var dy = p.y - this.touch.y0;
+    if (Math.abs(dy) > 6 || Math.abs(p.x - this.touch.x0) > 6) this.touch.moved = true;
+    if (this.screen.id === "album" && this.maxScroll > 0 && this.touch.moved) {
+      this.scrollY = Math.max(0, Math.min(this.maxScroll, this.touch.scroll0 - dy));
+      this.render();
+    }
+  };
+
+  Game.prototype.onTouchEnd = function (e) {
+    var t = this.touch;
+    this.touch = null;
+    if (!t || t.consumed) return;
+    var p = this.pointOf(e, true) || { x: t.x, y: t.y };
+    if (t.moved) return; // 滑动不算点击
+    this.handleTap(p.x, p.y);
+  };
+
+  Game.prototype.overlayOpen = function () {
+    return !!this.dialog || this.privacyVisible();
+  };
+
+  Game.prototype.privacyVisible = function () {
+    if (this.screen.id !== "home") return false;
+    try {
+      return this.services.storage.getItem(PRIVACY_KEY) !== "1";
+    } catch (e) {
+      return false;
+    }
+  };
+
+  Game.prototype.handleTap = function (x, y) {
+    var list = this.overlayOpen() ? this.overlayButtons : this.buttons;
+    for (var i = list.length - 1; i >= 0; i--) {
+      var b = list[i];
+      if (hit(b, x, y)) {
+        this.lastTap = b.id;
+        if (b.disabled) return;
+        this.onAction(b.id, b);
+        return;
+      }
+    }
+    this.lastTap = null;
+    // 捕捉页：点任意处停止指针（浏览器版 pointerdown 在非按钮处触发 stop）
+    if (this.screen.id === "catch" && !this.overlayOpen()) this.stopCatch();
+  };
+
+  /** 兼容旧验证脚本：模拟一次完整点击 */
+  Game.prototype.onTouch = function (e) {
+    this.onTouchStart(e);
+    this.onTouchEnd(e);
+  };
+
+  // ---------------- 导航与流程（对照 main.ts） ----------------
+
+  Game.prototype.go = function (next) {
+    if (this.screen.id === "catch" && next.id !== "catch") this.catch = null;
+    this.screen = next;
+    this.scrollY = 0;
+    this.render();
+    this.ensureAnimation();
+  };
+
+  Game.prototype.showDialog = function (message) {
+    this.dialog = { message: String(message) };
+    this.render();
+  };
+
+  Game.prototype.onAction = function (id, b) {
+    var self = this;
+    var s = this.screen;
+    var daily = this.services.daily;
+
+    if (id === "dialog-ok") {
+      this.dialog = null;
+      var next = this.afterDialog;
+      this.afterDialog = null;
+      if (next) next();
+      else this.render();
+      return;
+    }
+    if (id === "privacy-ok") {
+      try {
+        this.services.storage.setItem(PRIVACY_KEY, "1");
+      } catch (e) {
+        /* ignore */
+      }
+      this.render();
+      return;
+    }
+
+    switch (id) {
+      case "scan": // 首页扫描
+        if (this.services.remainingScans() <= 0) {
+          var r = daily.grantAdScan();
+          this.showDialog(r.ok ? "已模拟观看激励视频，+1 次扫描" : r.reason);
+          return;
+        }
+        this.go({ id: "scan" });
+        return;
+      case "album": // 首页百宝册 / 收录成功「去百宝册」
+        if (s.id === "success") this.go({ id: "album", series: s.encounter.creature.series });
+        else this.go({ id: "album", series: this.albumSeries });
+        return;
+      case "limited":
+        this.showDialog("本周限定入口占位：圣诞牛马（办公室 / SR）。未接通倒计时与云配置。");
+        return;
+      case "back":
+        if (s.id === "scan") this.go({ id: "home" });
+        else if (s.id === "album") this.go({ id: "home" });
+        else if (s.id === "detail") {
+          var dc = data.getCreature(s.creatureId);
+          this.go({ id: "album", series: dc ? dc.series : this.albumSeries });
+        }
+        return;
+      case "camera":
+        this.pickPhoto("camera");
+        return;
+      case "pick-album":
+        this.pickPhoto("album");
+        return;
+      case "retry": // 识别失败 / 看不清：重新拍一张；逃走：再试一次
+        if (s.id === "flee") {
+          var rr = daily.canRetry();
+          if (!rr.ok || rr.kind === "none") return;
+          var enc = s.encounter;
+          if (rr.kind === "ad") {
+            // 浏览器版这里是 alert：提示关闭后才扣再试次数并回到捕捉
+            this.afterDialog = function () {
+              daily.consumeRetry("ad");
+              self.go({ id: "catch", encounter: enc });
+            };
+            this.showDialog("已模拟观看激励视频（未接通微信广告）");
+            return;
+          }
+          daily.consumeRetry(rr.kind);
+          this.go({ id: "catch", encounter: enc });
+          return;
+        }
+        this.go({ id: "scan" });
+        return;
+      case "home":
+        this.go({ id: "home" });
+        return;
+      case "catch":
+        this.go({ id: "catch", encounter: s.encounter });
+        return;
+      case "stop":
+        this.stopCatch();
+        return;
+      case "share":
+        if (s.id === "success") {
+          var c = s.encounter.creature;
+          this.showDialog(
+            "晒图占位：我在" + data.SCENE_LABEL[s.encounter.scene] + "抓到了 " + c.rarity + " " + c.name + "！（未接通微信分享）"
+          );
+        } else {
+          this.showDialog("晒图占位（未接通微信分享）");
+        }
+        return;
+      case "again":
+        this.go({ id: "scan" });
+        return;
+      default:
+        break;
+    }
+    if (id.indexOf("tab:") === 0) {
+      this.go({ id: "album", series: id.slice(4) });
+      return;
+    }
+    if (id.indexOf("cell:") === 0) {
+      this.go({ id: "detail", creatureId: id.slice(5) });
+      return;
+    }
+    void self;
+  };
+
+  /** 扫描页：拍照 / 从相册选择 */
+  Game.prototype.pickPhoto = function (source) {
+    var self = this;
+    var called = false;
+    function done(photo) {
+      if (called) return;
+      called = true;
+      if (self.screen.id !== "scan") return;
+      if (!photo) return; // 取消
+      self.startRecognize(photo, source);
+    }
+    try {
+      this.picker(source, done);
+    } catch (e) {
+      if (typeof console !== "undefined") console.warn("取图失败", e);
+    }
+  };
+
+  /** 对应 main.ts startRecognize：剩余次数 <= 0 时提示并回首页 */
+  Game.prototype.startRecognize = function (photo, source) {
+    var check = this.services.canStartRecognize();
+    if (!check.ok) {
+      this.showDialog(check.message);
+      this.go({ id: "home" });
+      return;
+    }
+    // 识别成功（含 unknown）后才扣次数；失败 / 超时不扣
+    this.recognizeToken += 1;
+    var token = this.recognizeToken;
+    this.go({ id: "recognizing", source: source });
+    this.runRecognize(photo, source, token);
+  };
+
+  Game.prototype.runRecognize = function (photo, source, token) {
+    var self = this;
+    var p;
+    try {
+      p = this.recognizer(photo, source);
+    } catch (e) {
+      p = { ok: false, reason: "server", message: "识别服务暂时不可用" };
+    }
+    Promise.resolve(p).then(
+      function (outcome) {
+        self.finishRecognize(outcome, token);
+      },
+      function () {
+        self.finishRecognize({ ok: false, reason: "network", message: "网络连接失败" }, token);
+      }
+    );
+  };
+
+  /** 对应 main.ts runRecognize，扣次数与去向由 Phase 2 的 handleRecognizeOutcome 决定 */
+  Game.prototype.finishRecognize = function (outcome, token) {
+    if (token !== this.recognizeToken) return;
+    var still = this.screen.id === "recognizing";
+    var handled;
+    try {
+      handled = this.services.handleRecognizeOutcome(outcome, { stillRecognizing: still, rng: this.rng });
+    } catch (e) {
+      handled = { next: "error", message: "识别结果异常" };
+    }
+    if (handled.next === "ignored") return;
+    if (handled.next === "error") {
+      this.go({ id: "error", message: handled.message || "识别服务暂时不可用" });
+      return;
+    }
+    if (handled.next === "unknown") {
+      this.go({ id: "unknown" });
+      return;
+    }
+    this.go({ id: "encounter", encounter: handled.encounter });
+  };
+
+  // ---------------- 捕捉 ----------------
+
+  Game.prototype.startCatch = function (encounter) {
+    var ratio = this.services.catchZoneRatio(encounter.creature.rarity);
+    this.catch = {
+      encounter: encounter,
+      ratio: ratio,
+      zoneStart: (1 - ratio) / 2,
+      pos: 0,
+      dir: 1,
+      speed: 0.55 + (1 - ratio) * 0.35, // 越稀有略快（与浏览器版一致）
+      stopped: false,
+      last: nowMs(),
+      resolved: false,
+    };
+  };
+
+  Game.prototype.stopCatch = function () {
+    var c = this.catch;
+    if (!c || c.stopped || this.screen.id !== "catch") return;
+    c.stopped = true;
+    var enc = c.encounter;
+    var cr = enc.creature;
+    var hitZone = this.services.isCatchHit(c.pos, cr.rarity);
+    c.hit = hitZone;
+    if (hitZone) {
+      var before = this.services.album.loadAlbum()[cr.id];
+      var isNew = !before;
+      var entry = this.services.album.addCatch(cr.id, enc.scene);
+      this.go({ id: "success", encounter: enc, entry: entry, isNew: isNew });
+    } else {
+      this.go({ id: "flee", encounter: enc });
+    }
+  };
+
+  Game.prototype.needsAnimation = function () {
+    return this.screen.id === "recognizing" || (this.screen.id === "catch" && this.catch && !this.catch.stopped);
+  };
+
+  Game.prototype.ensureAnimation = function () {
+    var self = this;
+    if (this.animRunning || !this.needsAnimation()) return;
+    this.animRunning = true;
+    var loop = function (t) {
+      if (!self.needsAnimation()) {
+        self.animRunning = false;
+        return;
+      }
+      try {
+        if (self.screen.id === "catch" && self.catch && !self.catch.stopped) {
+          var c = self.catch;
+          var now = typeof t === "number" ? t : nowMs();
+          var dt = Math.min(32, Math.max(0, now - c.last)) / 1000;
+          c.last = now;
+          c.pos += c.dir * c.speed * dt;
+          if (c.pos >= 1) {
+            c.pos = 1;
+            c.dir = -1;
+          } else if (c.pos <= 0) {
+            c.pos = 0;
+            c.dir = 1;
+          }
+        }
+        if (self.screen.id === "recognizing") self.spin = ((self.spin || 0) + 0.15) % (Math.PI * 2);
+        self.render();
+      } catch (e) {
+        if (typeof console !== "undefined") console.warn("anim error", e);
+      }
+      raf(loop);
+    };
+    raf(loop);
+  };
+
+  // ---------------- 绘制基础 ----------------
+
+  Game.prototype.addButton = function (b) {
+    this.buttons.push(b);
+  };
+
+  Game.prototype.note = function (text) {
+    this.texts.push(String(text));
+  };
+
+  /**
+   * 按钮。style: "primary" | "secondary" | "ghost"
+   */
+  Game.prototype.drawButton = function (id, label, x, y, w, h, style, opts) {
+    opts = opts || {};
+    var ctx = this.ctx;
+    style = style || "secondary";
+    ctx.save();
+    if (opts.disabled) ctx.globalAlpha = 0.45;
+    roundRectPath(ctx, x, y, w, h, 14);
+    if (style === "primary") {
+      ctx.fillStyle = COLORS.accent;
+      ctx.fill();
+    } else if (style === "ghost") {
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#564866";
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = COLORS.panel2;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = COLORS.border;
+      ctx.stroke();
+    }
+    ctx.fillStyle = style === "primary" ? COLORS.accentText : style === "ghost" ? COLORS.muted : COLORS.text;
+    var size = opts.size || (style === "primary" ? 18 : 16);
+    setFont(ctx, size, true);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(ellipsize(ctx, label, w - 12), x + w / 2, y + h / 2 + 1);
+    ctx.restore();
+    this.note(label);
+    var b = { id: id, x: x, y: y, w: w, h: h, label: label, disabled: !!opts.disabled };
+    if (opts.overlay) this.overlayButtons.push(b);
+    else this.buttons.push(b);
+    return b;
+  };
+
+  Game.prototype.drawBack = function (label, x, y) {
+    var ctx = this.ctx;
+    setFont(ctx, 15, false);
+    ctx.fillStyle = COLORS.link;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, x, y);
+    var w = ctx.measureText(label).width;
+    this.note(label);
+    this.buttons.push({ id: "back", x: x - 6, y: y - 18, w: w + 16, h: 36, label: label });
+  };
+
+  Game.prototype.text = function (str, x, y, size, color, align, bold) {
+    var ctx = this.ctx;
+    setFont(ctx, size, !!bold);
+    ctx.fillStyle = color || COLORS.text;
+    ctx.textAlign = align || "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(str, x, y);
+    this.note(str);
+  };
+
+  /** 多行居中文字，返回占用高度 */
+  Game.prototype.paragraph = function (str, cx, y, maxWidth, size, color, lineH, align) {
+    var ctx = this.ctx;
+    setFont(ctx, size, false);
+    var lines = wrapText(ctx, str, maxWidth);
+    lineH = lineH || size * 1.5;
+    for (var i = 0; i < lines.length; i++) {
+      this.text(lines[i], cx, y + lineH / 2 + i * lineH, size, color, align || "center", false);
+    }
+    return lines.length * lineH;
+  };
+
+  Game.prototype.chip = function (label, right, cy) {
+    var ctx = this.ctx;
+    setFont(ctx, 12, false);
+    var w = ctx.measureText(label).width + 20;
+    var h = 24;
+    roundRectPath(ctx, right - w, cy - h / 2, w, h, 12);
+    ctx.fillStyle = "#2f2740";
+    ctx.fill();
+    this.text(label, right - w / 2, cy, 12, COLORS.text, "center", false);
+    return w;
+  };
+
+  Game.prototype.rarityBadge = function (rarity, x, cy, alignRight) {
+    var ctx = this.ctx;
+    var col = RARITY_COLORS[rarity] || RARITY_COLORS.N;
+    setFont(ctx, 13, true);
+    var w = ctx.measureText(rarity).width + 20;
+    var h = 22;
+    var left = alignRight ? x - w : x;
+    roundRectPath(ctx, left, cy - h / 2, w, h, 8);
+    ctx.fillStyle = col.bg;
+    ctx.fill();
+    this.text(rarity, left + w / 2, cy, 13, col.fg, "center", true);
+    return w;
+  };
+
+  /** 存储状态：写入失败 / 读取失败 / 只能用内存存储时 degraded = true，并带提示文案 */
+  /**
+   * 存储读取失败相关的异常是否还在、并且可能在用户不操作时自行恢复：
+   * 读取失败、读取失败期间只存在内存里的新值（deferred）、写入没抛错但回读失败的待确认 key。
+   * 写入本身失败、无本地存储不在此列（前者要等下一次写入，后者不会恢复）。
+   */
+  Game.prototype.storageAwaitingRecovery = function (st) {
+    st = st || this.storageStatus();
+    if (!st || !st.degraded) return false;
+    if (st.readFailed) return true;
+    if (st.deferredKeys && st.deferredKeys.length > 0) return true;
+    return !!(st.pendingKeys && st.pendingKeys.length > 0 && !st.writeFailed && /读取失败/.test(st.message || ""));
+  };
+
+  /**
+   * 读取失败后，用定时器重试读取存储；恢复后自动重绘，
+   * 让提示条和过期的隐私说明尽快消失，不依赖用户再点按钮或切回前台。
+   * 只在上述状态存在时运行，恢复后停止；同一时间最多一个定时器。
+   */
+  Game.prototype.scheduleStorageRecoveryCheck = function () {
+    var self = this;
+    if (this.storageRecoveryTimer || typeof setTimeout !== "function") return;
+    if (!this.storageAwaitingRecovery()) return;
+    var id = setTimeout(function () {
+      self.storageRecoveryTimer = null;
+      try {
+        self.checkStorageRecovery();
+      } catch (e) {
+        if (typeof console !== "undefined") console.warn("storage recovery check error", e);
+      }
+    }, STORAGE_RECOVERY_INTERVAL_MS);
+    // Node 测试环境里不让这个定时器阻止进程退出；浏览器 / 微信里定时器是数字，没有 unref
+    if (id && typeof id === "object" && typeof id.unref === "function") id.unref();
+    this.storageRecoveryTimer = id;
+  };
+
+  Game.prototype.checkStorageRecovery = function () {
+    var storage = this.services && this.services.storage;
+    if (storage && typeof storage.getStatus === "function") {
+      try {
+        var sst = storage.getStatus(); // 重新探测读取；恢复后补写隐私同意、重新确认回读失败的 key
+        if (sst && sst.deferredKeys && sst.deferredKeys.length > 0) {
+          // 与每次重绘时相同：把读取失败期间的新进度与原来保存的数据合并写回
+          this.services.daily.loadDaily();
+          this.services.album.loadAlbum();
+          sst = storage.getStatus();
+        }
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    var st = this.storageStatus();
+    var noticeNow = st && st.degraded && st.message ? String(st.message) : "";
+    var privacyNow = false;
+    try {
+      privacyNow = !!this.privacyVisible();
+    } catch (e) {
+      privacyNow = !!this.drawnPrivacy;
+    }
+    if (noticeNow !== (this.drawnStorageNotice || "") || privacyNow !== !!this.drawnPrivacy) {
+      this.render(); // 重绘结束时会按新状态决定是否继续定时检查
+      return;
+    }
+    this.scheduleStorageRecoveryCheck();
+  };
+
+  Game.prototype.storageStatus = function () {
+    var st = this.services && this.services.storage;
+    if (!st || typeof st.getStatus !== "function") return { degraded: false, message: "" };
+    try {
+      return st.getStatus();
+    } catch (e) {
+      return { degraded: false, message: "" };
+    }
+  };
+
+  /**
+   * Phase 5：存储异常时在顶部显示提示条，不静默。
+   * 提示条从安全区（刘海 / 状态栏）下方开始，文字按宽度换行，窄屏也不会被截断。
+   * 绘制后记录矩形 storageNoticeRect（设计坐标），便于验证。
+   */
+  Game.prototype.renderStorageNotice = function () {
+    this.storageNoticeRect = null;
+    var st = this.storageStatus();
+    if (!st || !st.degraded || !st.message) return;
+    var ctx = this.ctx;
+    var W = DESIGN_WIDTH;
+    var safeTop = Math.max(0, Number(this.screenInfo.safeTop) || 0) / this.scale;
+    var size = 12;
+    var padX = 12;
+    setFont(ctx, size, false);
+    var lines = wrapText(ctx, st.message, Math.min(W - padX * 2, 300));
+    var lineH = 17;
+    var padY = 6;
+    var top = safeTop + 4;
+    var h = padY + lines.length * lineH + padY;
+    ctx.save();
+    ctx.fillStyle = "rgba(120, 32, 24, 0.96)";
+    roundRectPath(ctx, 6, top, W - 12, h, 8);
+    ctx.fill();
+    for (var i = 0; i < lines.length; i++) {
+      this.text(lines[i], W / 2, Math.round(top + padY + lineH / 2 + i * lineH), size, "#ffe2d6");
+    }
+    ctx.restore();
+    this.storageNoticeRect = { x: 6, y: top, w: W - 12, h: h, lines: lines.slice(), safeTop: safeTop };
+  };
+
+  Game.prototype.badge = function (label, cx, cy) {
+    var ctx = this.ctx;
+    setFont(ctx, 11, false);
+    var w = ctx.measureText(label).width + 16;
+    var h = 20;
+    roundRectPath(ctx, cx - w / 2, cy - h / 2, w, h, 10);
+    ctx.fillStyle = "#4a3a20";
+    ctx.fill();
+    this.text(label, cx, cy, 11, "#ffd9a0", "center", false);
+  };
+
+  /**
+   * 角色形象（角色本身，不是卡片）。w:h = 3:4。
+   * mode: "normal" | "silhouette"（未获得：黑色剪影）| "faded"
+   */
+  Game.prototype.drawCreature = function (c, x, y, w, h, mode) {
+    var ctx = this.ctx;
+    var img = this.images[c.id];
+    var hasImg = img && img.__loaded && img.width > 0;
+    ctx.save();
+    if (mode === "faded") ctx.globalAlpha = 0.55;
+    roundRectPath(ctx, x, y, w, h, Math.min(18, w * 0.08));
+    ctx.clip();
+    if (mode === "silhouette") {
+      // 未获得：只画角色轮廓的剪影，不带底色方块（避免看起来像卡片框）
+      this.drawPlaceholderFigure(ctx, c, x, y, w, h, true);
+    } else if (hasImg) {
+      this.drawCover(ctx, img, x, y, w, h, img.width, img.height);
+    } else {
+      this.drawPlaceholderFigure(ctx, c, x, y, w, h, false);
+    }
+    ctx.restore();
+  };
+
+  Game.prototype.drawCover = function (ctx, img, x, y, w, h, iw, ih) {
+    var s = Math.max(w / iw, h / ih);
+    var sw = w / s;
+    var sh = h / s;
+    var sx = (iw - sw) / 2;
+    var sy = (ih - sh) / 2;
+    ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  };
+
+  Game.prototype.silhouetteCanvas = function (c, img) {
+    try {
+      if (!this.silhouettes) this.silhouettes = {};
+      if (this.silhouettes[c.id]) return this.silhouettes[c.id];
+      var wx = getWx();
+      var off = wx && typeof wx.createCanvas === "function" ? wx.createCanvas() : null;
+      if (!off) return null;
+      off.width = img.width;
+      off.height = img.height;
+      var octx = off.getContext("2d");
+      octx.drawImage(img, 0, 0);
+      octx.globalCompositeOperation = "source-in";
+      octx.fillStyle = "#4a3d5c";
+      octx.fillRect(0, 0, off.width, off.height);
+      this.silhouettes[c.id] = off;
+      return off;
+    } catch (e) {
+      return null;
+    }
+  };
+
+  /**
+   * Phase 6：占位标签是否已经画在形象图里。
+   * 无图角色的占位形象内部已经写了「占位美术 · 后续替换」，页面下方不再重复画标签。
+   */
+  Game.prototype.placeholderLabelInArt = function (c) {
+    var img = this.images[c.id];
+    return !(img && img.__loaded && img.width > 0);
+  };
+
+  /** 无图角色：与浏览器版 creatureView.ts 同风格的简易占位形象 */
+  Game.prototype.drawPlaceholderFigure = function (ctx, c, x, y, w, h, silhouette) {
+    var u = w / 384; // 以 384×512 为基准
+    var bg = PLACEHOLDER_COLORS[Math.abs(hash(c.id)) % PLACEHOLDER_COLORS.length];
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(u, h / 512);
+    var fill = silhouette ? "#4a3d5c" : bg;
+    var stroke = silhouette ? "#4a3d5c" : "#111";
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 6;
+    roundRectPath(ctx, 72, 140, 240, 260, 40);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(192, 150, 78, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (!silhouette) {
+      ctx.fillStyle = "#111";
+      ctx.beginPath();
+      ctx.ellipse(162, 145, 14, 8, 0, 0, Math.PI * 2);
+      ctx.ellipse(222, 145, 14, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(166, 147, 3, 0, Math.PI * 2);
+      ctx.arc(226, 147, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#111";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(172, 178);
+      ctx.quadraticCurveTo(192, 168, 212, 178);
+      ctx.stroke();
+      ctx.fillStyle = "#f4efe8";
+      ctx.font = "bold 28px " + FONT_FAMILY;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(c.name, 192, 440);
+      ctx.font = "16px " + FONT_FAMILY;
+      ctx.fillStyle = "#ffd9a0";
+      ctx.fillText("占位美术 · 后续替换", 192, 470);
+    }
+    ctx.restore();
+  };
+
+  // ---------------- 各页面 ----------------
+
+  Game.prototype.renderHome = function () {
+    var ctx = this.ctx;
+    var s = this.screenInfo;
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var safeTop = s.safeTop / this.scale;
+    var safeBottom = s.safeBottom / this.scale;
+    var left = this.refreshRemainingScans();
+
+    var top = safeTop + 28;
+    this.text("宝 的 梦", W / 2, top + 20, 34, COLORS.text, "center", true);
+    this.text("扫描身边环境，捕捉原创梗怪", W / 2, top + 54, 13, COLORS.muted);
+
+    var btnH = 58;
+    var smallH = 50;
+    var noteY = H - safeBottom - 18;
+    var rowY = noteY - 22 - smallH;
+    var scanY = rowY - 12 - btnH;
+    var statY = scanY - 30;
+    var heroTop = top + 84;
+    var heroBottom = statY - 22;
+    var heroH = Math.max(120, heroBottom - heroTop);
+    var heroW = Math.min(260, heroH * 0.75);
+    heroH = Math.min(heroH, heroW / 0.75);
+    var heroX = (W - heroW) / 2;
+    heroTop = heroTop + Math.max(0, (heroBottom - heroTop - heroH) / 2);
+    var hero = this.images.hero;
+    if (hero && hero.__loaded) {
+      ctx.save();
+      roundRectPath(ctx, heroX, heroTop, heroW, heroH, 18);
+      ctx.clip();
+      this.drawCover(ctx, hero, heroX, heroTop, heroW, heroH, hero.width, hero.height);
+      ctx.restore();
+    } else {
+      roundRectPath(ctx, heroX, heroTop, heroW, heroH, 18);
+      ctx.fillStyle = COLORS.panel2;
+      ctx.fill();
+      this.text("主视觉占位", W / 2, heroTop + heroH / 2 - 12, 16, COLORS.muted);
+    }
+    this.badge("丑萌 3D 占位风格 · 可替换", W / 2, heroTop + heroH - 16);
+
+    this.text("今日剩余扫描 " + left + " / " + FREE_SCANS + "+广告", W / 2, statY, 15, COLORS.text);
+
+    var margin = 18;
+    var scanLabel = left > 0 ? "扫 描" : "看视频 +1 次（占位）";
+    this.drawButton("scan", scanLabel, margin, scanY, W - margin * 2, btnH, "primary", { size: left > 0 ? 22 : 18 });
+
+    var gap = 10;
+    var half = (W - margin * 2 - gap) / 2;
+    var progress = "";
+    try {
+      progress = this.services.album.progressText();
+    } catch (e) {
+      progress = "";
+    }
+    this.drawButton("album", "百宝册" + (progress ? "（" + progress + "）" : ""), margin, rowY, half, smallH, "secondary");
+    this.drawButton("limited", "本周限定（占位）", margin + half + gap, rowY, half, smallH, "secondary");
+
+    this.text("广告 / 云开发为占位", W / 2, noteY, 11, COLORS.muted);
+  };
+
+  Game.prototype.renderPrivacy = function () {
+    var ctx = this.ctx;
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var safeBottom = this.screenInfo.safeBottom / this.scale;
+    ctx.fillStyle = "rgba(0,0,0,0.65)";
+    ctx.fillRect(0, 0, W, H);
+
+    var pad = 16;
+    var mx = 16;
+    var mw = W - mx * 2;
+    var body =
+      "「宝的梦」需要使用摄像头拍照，仅用于识别当前环境（地铁 / 办公室 / 家 / 马路）。" +
+      "识别完成后不会保存照片。照片会发送到识别服务判断环境；如果照片里有人脸，只看周围环境，不分析人脸。";
+    setFont(ctx, 13, false);
+    var lines = wrapText(ctx, body, mw - pad * 2);
+    var lineH = 21;
+    var mh = pad + 30 + 10 + lines.length * lineH + 16 + 50 + pad;
+    var my = H - safeBottom - 16 - mh;
+    roundRectPath(ctx, mx, my, mw, mh, 18);
+    ctx.fillStyle = COLORS.panel;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#4a4058";
+    ctx.stroke();
+    this.text("隐私说明", mx + pad, my + pad + 15, 20, COLORS.text, "left", true);
+    for (var i = 0; i < lines.length; i++) {
+      this.text(lines[i], mx + pad, my + pad + 30 + 10 + lineH / 2 + i * lineH, 13, COLORS.muted, "left");
+    }
+    this.drawButton("privacy-ok", "同意并继续", mx + pad, my + mh - pad - 50, mw - pad * 2, 50, "primary", { overlay: true });
+  };
+
+  Game.prototype.renderScan = function () {
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var ctx = this.ctx;
+    var safeTop = this.screenInfo.safeTop / this.scale;
+    var m = 18;
+    var y = safeTop + 30;
+    this.drawBack("← 返回", m, y);
+    this.chip("拍照识别", W - m, y);
+    y += 40;
+    this.text("扫描", m, y, 22, COLORS.text, "left", true);
+    y += 24;
+    y += this.paragraph(
+      "拍一张身边的环境，AI 判断这是地铁、办公室、家还是马路，然后刷出对应的宝贝。AI 认定什么就是什么，不需要确认，也不能手动选场景。",
+      m, y, W - m * 2, 13, COLORS.muted, 20, "left"
+    );
+    y += 12;
+
+    // 拍照区（只有拍照和从相册选择，没有场景按钮）
+    var panelH = Math.min(420, H - y - 30 - this.screenInfo.safeBottom / this.scale);
+    roundRectPath(ctx, m, y, W - m * 2, panelH, 16);
+    ctx.fillStyle = COLORS.panel;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#40364c";
+    ctx.stroke();
+    var inner = m + 14;
+    var innerW = W - inner * 2;
+    var frameTop = y + 14;
+    var frameH = Math.max(90, panelH - 14 - 54 - 10 - 50 - 10 - 36 - 10);
+    roundRectPath(ctx, inner, frameTop, innerW, frameH, 18);
+    ctx.fillStyle = COLORS.panel2;
+    ctx.fill();
+    ctx.save();
+    ctx.setLineDash([8, 6]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLORS.border;
+    ctx.stroke();
+    ctx.restore();
+    this.text("📷", W / 2, frameTop + frameH / 2, 56, COLORS.text);
+    var by = frameTop + frameH + 14;
+    this.drawButton("camera", "拍照", inner, by, innerW, 54, "primary");
+    this.drawButton("pick-album", "从相册选一张", inner, by + 64, innerW, 50, "secondary");
+    this.text("今日剩余扫描 " + this.refreshRemainingScans() + " 次 · 照片仅用于识别，识别后不保存", W / 2, by + 64 + 50 + 20, 12, COLORS.muted);
+  };
+
+  Game.prototype.renderRecognizing = function () {
+    var ctx = this.ctx;
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var cy = H / 2 - 40;
+    ctx.save();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#4a4058";
+    ctx.beginPath();
+    ctx.arc(W / 2, cy, 21, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = COLORS.link;
+    ctx.beginPath();
+    ctx.arc(W / 2, cy, 21, this.spin || 0, (this.spin || 0) + Math.PI * 1.4);
+    ctx.stroke();
+    ctx.restore();
+    this.text("识别中…", W / 2, cy + 56, 22, COLORS.text, "center", true);
+    this.text("AI 正在看这是哪", W / 2, cy + 88, 13, COLORS.muted);
+  };
+
+  Game.prototype.renderError = function (message) {
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var cy = H / 2 - 60;
+    this.text("识别失败", W / 2, cy, 22, COLORS.text, "center", true);
+    this.paragraph(message + "，请重试。\n本次不扣扫描次数。", W / 2, cy + 22, W - 48, 13, COLORS.muted, 21);
+    this.drawButton("retry", "重新拍一张", 18, cy + 90, W - 36, 52, "primary");
+    this.drawButton("home", "回首页", 18, cy + 152, W - 36, 50, "secondary");
+  };
+
+  Game.prototype.renderUnknown = function () {
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var cy = H / 2 - 60;
+    this.text("看不太清", W / 2, cy, 22, COLORS.text, "center", true);
+    this.paragraph("无法判断场景，请重新拍一张。\n（不会手动选场景）", W / 2, cy + 22, W - 48, 13, COLORS.muted, 21);
+    this.drawButton("retry", "重新拍一张", 18, cy + 90, W - 36, 52, "primary");
+    this.drawButton("home", "回首页", 18, cy + 152, W - 36, 50, "secondary");
+  };
+
+  Game.prototype.renderEncounter = function (enc) {
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var safeTop = this.screenInfo.safeTop / this.scale;
+    var safeBottom = this.screenInfo.safeBottom / this.scale;
+    var c = enc.creature;
+    var m = 18;
+    var y = safeTop + 30;
+    this.chip("出没：" + data.SCENE_LABEL[enc.scene], m + this.chipWidth("出没：" + data.SCENE_LABEL[enc.scene]), y);
+    this.rarityBadge(c.rarity, W - m, y, true);
+    var btnY = H - safeBottom - 24 - 56;
+    var areaTop = y + 24;
+    var artH = Math.min(340, btnY - areaTop - 110);
+    var artW = artH * 0.75;
+    var artY = areaTop + Math.max(0, (btnY - 100 - areaTop - artH) / 2);
+    this.drawCreature(c, (W - artW) / 2, artY, artW, artH, "normal");
+    var ty = artY + artH + 10;
+    if (c.placeholder && !this.placeholderLabelInArt(c)) {
+      this.badge("占位美术 · 后续替换", W / 2, ty + 8);
+      ty += 24;
+    }
+    this.text(c.name, W / 2, ty + 18, 22, COLORS.text, "center", true);
+    this.paragraph("「" + c.flavorText + "」", W / 2, ty + 34, W - 48, 15, COLORS.flavor, 22);
+    this.drawButton("catch", "开始捕捉", m, btnY, W - m * 2, 56, "primary");
+  };
+
+  Game.prototype.chipWidth = function (label) {
+    setFont(this.ctx, 12, false);
+    return this.ctx.measureText(label).width + 20;
+  };
+
+  Game.prototype.renderCatch = function (enc) {
+    var ctx = this.ctx;
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var safeTop = this.screenInfo.safeTop / this.scale;
+    var safeBottom = this.screenInfo.safeBottom / this.scale;
+    var c = enc.creature;
+    var m = 18;
+    if (!this.catch || this.catch.encounter !== enc) this.startCatch(enc);
+    var cs = this.catch;
+    var y = safeTop + 30;
+    setFont(ctx, 16, true);
+    this.text(c.name, m, y, 16, COLORS.text, "left", true);
+    var nw = ctx.measureText(c.name).width;
+    this.rarityBadge(c.rarity, m + nw + 8, y, false);
+
+    var btnY = H - safeBottom - 24 - 56;
+    var wrapH = 78;
+    var wrapY = btnY - 16 - wrapH;
+    var areaTop = y + 20;
+    var artH = Math.min(280, wrapY - areaTop - 50);
+    var artW = Math.min(200, artH * 0.75);
+    artH = artW / 0.75;
+    var artY = areaTop + Math.max(0, (wrapY - 40 - areaTop - artH) / 2);
+    this.drawCreature(c, (W - artW) / 2, artY, artW, artH, "normal");
+    this.text("点屏幕停下指针", W / 2, artY + artH + 22, 13, COLORS.muted);
+
+    roundRectPath(ctx, m, wrapY, W - m * 2, wrapH, 14);
+    ctx.fillStyle = COLORS.panel;
+    ctx.fill();
+    var bx = m + 16;
+    var bw = W - m * 2 - 32;
+    var by = wrapY + 16;
+    var bh = 28;
+    roundRectPath(ctx, bx, by, bw, bh, 14);
+    ctx.fillStyle = "#1e1826";
+    ctx.fill();
+    ctx.save();
+    roundRectPath(ctx, bx, by, bw, bh, 14);
+    ctx.clip();
+    var grad = ctx.createLinearGradient(0, by, 0, by + bh);
+    grad.addColorStop(0, COLORS.zoneTop);
+    grad.addColorStop(1, COLORS.zoneBottom);
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = grad;
+    ctx.fillRect(bx + cs.zoneStart * bw, by, cs.ratio * bw, bh);
+    ctx.restore();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLORS.border;
+    roundRectPath(ctx, bx, by, bw, bh, 14);
+    ctx.stroke();
+    var px = bx + cs.pos * bw;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(px - 2, by - 4, 4, bh + 8);
+    this.text("成功区域 " + Math.round(cs.ratio * 100) + "% · 点任意处停止", W / 2, wrapY + 60, 13, COLORS.muted);
+    this.catchBar = { x: bx, w: bw, zoneStart: cs.zoneStart, ratio: cs.ratio };
+
+    this.drawButton("stop", "停下！", m, btnY, W - m * 2, 56, "primary");
+  };
+
+  Game.prototype.renderSuccess = function (s) {
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var safeTop = this.screenInfo.safeTop / this.scale;
+    var safeBottom = this.screenInfo.safeBottom / this.scale;
+    var enc = s.encounter;
+    var c = enc.creature;
+    var m = 18;
+    this.text("收录成功", W / 2, safeTop + 40, 22, COLORS.text, "center", true);
+    var bottomBlock = safeBottom + 18 + 44 + 8 + 50 + 10 + 50;
+    var top = safeTop + 64;
+    var avail = H - bottomBlock - top;
+    var artH = Math.max(120, Math.min(320, avail - 150));
+    var artW = artH * 0.75;
+    var artY = top + Math.max(0, (avail - artH - 150) / 2);
+    this.drawCreature(c, (W - artW) / 2, artY, artW, artH, "normal");
+    var ty = artY + artH + 8;
+    if (c.placeholder && !this.placeholderLabelInArt(c)) {
+      this.badge("占位美术 · 后续替换", W / 2, ty + 8);
+      ty += 22;
+    }
+    setFont(this.ctx, 22, true);
+    var nw = this.ctx.measureText(c.name).width;
+    var rb = RARITY_COLORS[c.rarity] ? 1 : 1;
+    void rb;
+    setFont(this.ctx, 13, true);
+    var rw = this.ctx.measureText(c.rarity).width + 20;
+    var total = nw + 8 + rw;
+    this.text(c.name, W / 2 - total / 2, ty + 18, 22, COLORS.text, "left", true);
+    this.rarityBadge(c.rarity, W / 2 - total / 2 + nw + 8, ty + 18, false);
+    ty += 40;
+    var chipLabel = s.isNew ? "NEW" : "重复 ×" + s.entry.count;
+    this.chip(chipLabel, W / 2 + this.chipWidth(chipLabel) / 2, ty + 4);
+    ty += 20;
+    ty += this.paragraph("「" + c.flavorText + "」", W / 2, ty, W - 48, 15, COLORS.flavor, 22);
+    this.text(c.no + " · " + c.series + " · " + data.SCENE_LABEL[enc.scene], W / 2, ty + 10, 13, COLORS.muted);
+
+    var y1 = H - bottomBlock + 0;
+    this.drawButton("share", "晒一下（占位）", m, y1, W - m * 2, 50, "secondary");
+    var gap = 10;
+    var half = (W - m * 2 - gap) / 2;
+    this.drawButton("again", "再扫一次", m, y1 + 60, half, 50, "secondary");
+    this.drawButton("album", "去百宝册", m + half + gap, y1 + 60, half, 50, "primary", { size: 16 });
+    this.drawButton("home", "回首页", m, y1 + 118, W - m * 2, 44, "ghost");
+  };
+
+  Game.prototype.renderFlee = function (enc) {
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var c = enc.creature;
+    var retry = this.services.daily.canRetry();
+    var artH = 220;
+    var artW = Math.min(180, artH * 0.75);
+    artH = artW / 0.75;
+    var blockH = 30 + 16 + artH + 12 + 20 + 20 + 52 + 10 + 50;
+    var top = Math.max(30, (H - blockH) / 2);
+    this.text("它跑掉了", W / 2, top + 15, 22, COLORS.text, "center", true);
+    var ay = top + 46;
+    this.drawCreature(c, (W - artW) / 2, ay, artW, artH, "faded");
+    this.text(c.name + " 溜走了", W / 2, ay + artH + 22, 13, COLORS.muted);
+    var by = ay + artH + 44;
+    var label = retry.kind === "free" ? "再试一次（今日免费）" : retry.kind === "ad" ? "看视频再试（占位）" : "今日再试已用完";
+    this.drawButton("retry", label, 18, by, W - 36, 52, "primary", { disabled: !retry.ok });
+    this.drawButton("home", "返回首页", 18, by + 62, W - 36, 50, "secondary");
+  };
+
+  Game.prototype.renderAlbum = function (series) {
+    var ctx = this.ctx;
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var safeTop = this.screenInfo.safeTop / this.scale;
+    var safeBottom = this.screenInfo.safeBottom / this.scale;
+    var m = 18;
+    this.albumSeries = series;
+    var album = this.services.album.loadAlbum();
+    var list = data.creaturesBySeries(series);
+    var ownedInSeries = list.filter(function (c) {
+      return !!album[c.id];
+    }).length;
+
+    // 头部依次为：返回栏、说明、系列分页、系列进度
+    var y0 = safeTop + 30;
+    var tabsY = y0 + 58;
+    var progressY = tabsY + 34;
+    var headerBottom = progressY + 16;
+    var cols = 3;
+    var gap = 10;
+    var cellW = (W - m * 2 - gap * (cols - 1)) / cols;
+    var cellH = cellW * 0.92 + 44;
+    var rows = Math.ceil(list.length / cols);
+    var contentH = rows * cellH + Math.max(0, rows - 1) * gap + 16;
+    var viewH = H - safeBottom - headerBottom;
+    this.maxScroll = Math.max(0, contentH - viewH);
+    if (this.scrollY > this.maxScroll) this.scrollY = this.maxScroll;
+
+    // 网格（可滚动）
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, headerBottom, W, viewH + safeBottom);
+    ctx.clip();
+    var self = this;
+    list.forEach(function (c, i) {
+      var col = i % cols;
+      var row = Math.floor(i / cols);
+      var x = m + col * (cellW + gap);
+      var y = headerBottom + 4 + row * (cellH + gap) - self.scrollY;
+      if (y > H || y + cellH < headerBottom) return;
+      var owned = album[c.id];
+      var artH = cellW * 0.92;
+      var artW = artH * 0.75;
+      var artX = x + (cellW - artW) / 2;
+      var artY = y + 4;
+      ctx.save();
+      if (owned) {
+        self.drawCreature(c, artX, artY, artW, artH, "normal");
+        var nm = c.name + (owned.count > 1 ? " ×" + owned.count : "");
+        setFont(ctx, 12, false);
+        self.text(ellipsize(ctx, nm, cellW - 6), x + cellW / 2, artY + artH + 16, 12, COLORS.text);
+        self.buttons.push({ id: "cell:" + c.id, x: x, y: y, w: cellW, h: cellH, label: c.name, clipTop: headerBottom });
+      } else {
+        // 未获得：显示剪影，并提示出没场景
+        self.drawCreature(c, artX, artY, artW, artH, "silhouette");
+        self.text("？？？", x + cellW / 2, artY + artH + 14, 12, COLORS.muted);
+        var hint = "据说在" + c.scenes.map(function (sc) {
+          return data.SCENE_LABEL[sc];
+        }).join("/") + "出没";
+        setFont(ctx, 10, false);
+        self.text(ellipsize(ctx, hint, cellW - 2), x + cellW / 2, artY + artH + 30, 10, COLORS.muted);
+      }
+      ctx.restore();
+    });
+    ctx.restore();
+
+    // 固定头部
+    ctx.fillStyle = COLORS.bg;
+    ctx.fillRect(0, 0, W, headerBottom);
+    this.drawBack("← 首页", m, y0);
+    this.text("百宝册 " + this.services.album.progressText(), W - m, y0, 16, COLORS.text, "right", true);
+    this.text("收藏的是角色形象本身（非卡牌框）。养成后续再做。", m, y0 + 30, 13, COLORS.muted, "left");
+    // 系列分页
+    var tx = m;
+    var ty = tabsY;
+    data.SERIES_ORDER.forEach(function (sr) {
+      setFont(ctx, 13, sr === series);
+      var tw = ctx.measureText(sr).width + 24;
+      roundRectPath(ctx, tx, ty - 16, tw, 32, 16);
+      if (sr === series) {
+        ctx.fillStyle = COLORS.accent;
+        ctx.fill();
+      } else {
+        ctx.fillStyle = COLORS.panel;
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = COLORS.border;
+        ctx.stroke();
+      }
+      self.text(sr, tx + tw / 2, ty, 13, sr === series ? "#1a1020" : COLORS.text, "center", sr === series);
+      self.buttons.push({ id: "tab:" + sr, x: tx, y: ty - 16, w: tw, h: 32, label: sr });
+      tx += tw + 6;
+    });
+    this.text(series + " " + ownedInSeries + " / " + list.length, W / 2, progressY, 14, COLORS.text);
+
+    // 被头部遮住的格子不响应点击
+    this.buttons = this.buttons.filter(function (b) {
+      if (b.clipTop == null) return true;
+      return b.y + b.h > b.clipTop + 4;
+    });
+  };
+
+  Game.prototype.renderDetail = function (creatureId) {
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    var safeTop = this.screenInfo.safeTop / this.scale;
+    var safeBottom = this.screenInfo.safeBottom / this.scale;
+    var m = 18;
+    var c = data.getCreature(creatureId);
+    var entry = this.services.album.loadAlbum()[creatureId];
+    if (!c || !entry) {
+      this.screen = { id: "album", series: this.albumSeries };
+      this.renderAlbum(this.albumSeries);
+      return;
+    }
+    var y0 = safeTop + 30;
+    this.drawBack("← 百宝册", m, y0);
+    this.text(c.no, W - m, y0, 14, COLORS.text, "right");
+    var btnY = H - safeBottom - 24 - 50;
+    var top = y0 + 24;
+    var avail = btnY - 16 - top;
+    var artH = Math.max(140, Math.min(340, avail - 170));
+    var artW = artH * 0.75;
+    var artY = top + Math.max(0, (avail - artH - 170) / 2);
+    this.drawCreature(c, (W - artW) / 2, artY, artW, artH, "normal");
+    var ty = artY + artH + 10;
+    setFont(this.ctx, 22, true);
+    var nw = this.ctx.measureText(c.name).width;
+    setFont(this.ctx, 13, true);
+    var rw = this.ctx.measureText(c.rarity).width + 20;
+    var total = nw + 8 + rw;
+    this.text(c.name, W / 2 - total / 2, ty + 14, 22, COLORS.text, "left", true);
+    this.rarityBadge(c.rarity, W / 2 - total / 2 + nw + 8, ty + 14, false);
+    ty += 36;
+    this.text(c.series + " · 拥有 ×" + entry.count, W / 2, ty + 6, 13, COLORS.muted);
+    ty += 18;
+    ty += this.paragraph("「" + c.flavorText + "」", W / 2, ty, W - 48, 15, COLORS.flavor, 22);
+    var date = formatShanghai(entry.firstCaughtAt);
+    this.text("首次：" + date, W / 2, ty + 10, 13, COLORS.muted);
+    this.text("场景：" + data.SCENE_LABEL[entry.firstCaughtScene], W / 2, ty + 30, 13, COLORS.muted);
+    if (c.placeholder) this.badge("占位形象", W / 2, ty + 52);
+    this.drawButton("share", "晒一下（占位）", m, btnY, W - m * 2, 50, "secondary");
+  };
+
+  Game.prototype.renderDialog = function () {
+    var ctx = this.ctx;
+    var W = DESIGN_WIDTH;
+    var H = this.designHeight;
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.fillRect(0, 0, W, H);
+    var mw = W - 64;
+    setFont(ctx, 15, false);
+    var lines = wrapText(ctx, this.dialog.message, mw - 40);
+    var lineH = 23;
+    var mh = 28 + lines.length * lineH + 20 + 46 + 20;
+    var mx = 32;
+    var my = (H - mh) / 2;
+    roundRectPath(ctx, mx, my, mw, mh, 16);
+    ctx.fillStyle = COLORS.panel;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#4a4058";
+    ctx.stroke();
+    for (var i = 0; i < lines.length; i++) {
+      this.text(lines[i], W / 2, my + 28 + lineH / 2 + i * lineH, 15, COLORS.text);
+    }
+    this.drawButton("dialog-ok", "知道了", mx + 20, my + mh - 66, mw - 40, 46, "primary", { overlay: true, size: 16 });
+  };
+
+  /** 首页显示的剩余次数：每次绘制时从每日次数逻辑读取（跨北京时间日期会自动重置） */
+  Game.prototype.refreshRemainingScans = function () {
+    try {
+      this.remainingScans = this.services.remainingScans();
+    } catch (e) {
+      if (typeof console !== "undefined") console.warn("读取每日次数失败", e);
+    }
+    return this.remainingScans;
+  };
+
+  Game.prototype.render = function () {
+    var ctx = this.ctx;
+    var s = this.screenInfo;
+    var k = this.scale * s.dpr;
+    this.buttons = [];
+    this.overlayButtons = [];
+    this.texts = [];
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = COLORS.bg;
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+
+    // 读取失败后若存储已恢复，借每次重绘重新读取，把读取失败期间的新进度与原来保存的数据合并写回
+    var storageKeys = this.services.storage;
+    if (storageKeys && typeof storageKeys.getStatus === "function") {
+      try {
+        var sst = storageKeys.getStatus();
+        if (sst && sst.deferredKeys && sst.deferredKeys.length > 0) {
+          this.services.daily.loadDaily();
+          this.services.album.loadAlbum();
+        }
+      } catch (e) {
+        /* ignore */
+      }
+    }
+
+    var sc = this.screen;
+    switch (sc.id) {
+      case "home":
+        this.renderHome();
+        break;
+      case "scan":
+        this.renderScan();
+        break;
+      case "recognizing":
+        this.renderRecognizing();
+        break;
+      case "unknown":
+        this.renderUnknown();
+        break;
+      case "error":
+        this.renderError(sc.message);
+        break;
+      case "encounter":
+        this.renderEncounter(sc.encounter);
+        break;
+      case "catch":
+        this.renderCatch(sc.encounter);
+        break;
+      case "success":
+        this.renderSuccess(sc);
+        break;
+      case "flee":
+        this.renderFlee(sc.encounter);
+        break;
+      case "album":
+        this.renderAlbum(sc.series);
+        break;
+      case "detail":
+        this.renderDetail(sc.creatureId);
+        break;
+      default:
+        this.screen = { id: "home" };
+        this.renderHome();
+    }
+
+    this.drawnPrivacy = false;
+    if (this.privacyVisible()) {
+      this.renderPrivacy();
+      this.drawnPrivacy = true;
+    }
+    if (this.dialog) this.renderDialog();
+    this.renderStorageNotice();
+    var noticeSt = this.storageStatus();
+    this.drawnStorageNotice = this.storageNoticeRect && noticeSt ? String(noticeSt.message || "") : "";
+    this.ensureAnimation();
+    this.scheduleStorageRecoveryCheck();
+  };
+
+  var game = new Game();
+  global.__BAOS_GAME__ = game; // 便于本地验证脚本读取状态
+})(typeof GameGlobal !== "undefined" ? GameGlobal : typeof globalThis !== "undefined" ? globalThis : this);
