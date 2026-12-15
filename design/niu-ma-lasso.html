@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>牛马下班大作战 · 宝的梦</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; min-height:100svh; display:grid; place-items:center; background:radial-gradient(#bac9d9 1px,transparent 1.3px) 0 0/18px 18px #e9f1fc; color:#221d27; font:18px KaiTi,'Kaiti SC','AR PL KaitiM GB',sans-serif }
+main { width:min(94vw,580px,calc(108svh - 175px)); min-width:min(310px,94vw); padding:16px; background:white; border:3px solid; border-radius:14px 22px 12px 19px; box-shadow:5px 6px; margin:16px 0 }
+header,footer { display:flex; align-items:center; justify-content:space-between; gap:12px }
+h1 { margin:5px 0 15px; font-size:clamp(22px,5vw,31px); transform:rotate(-2deg); background:linear-gradient(transparent 63%,#ffe979 63% 93%,transparent 93%) }
+small { transform:rotate(3deg); padding:4px 8px; background:#ffd4e2; border:2px solid; font-weight:bold; white-space:nowrap }
+canvas { display:block; width:100%; border:2px solid; border-radius:10px 6px 12px 7px }
+input { width:100%; margin:12px 0; accent-color:#252332; cursor:pointer }
+button { font-family:inherit; font-weight:bold; font-size:clamp(15px,3.8vw,20px); color:inherit; cursor:pointer; background:white; padding:10px 2px; flex:1; border:2px solid; border-radius:9px 5px 11px 8px; box-shadow:2px 3px }
+button:active { transform:translate(2px,3px); box-shadow:none }
+#hit { background:#ffdd71 }
+#miss { background:#a0ebd1 }
+#toggle { flex:.64 }
+</style>
+<main>
+  <header><h1>牛马下班大作战</h1><small>办公室篇</small></header>
+  <canvas width="1080" height="960" aria-label="牛仔仓鼠 +1 跳出来，甩出套索抓牛马"></canvas>
+  <input type="range" min="0" step="1" value="0" aria-label="动画进度">
+  <footer><button id="hit">套住牛马</button><button id="miss">牛马溜走</button><button id="toggle">暂停</button></footer>
+</main>
+<script src="../minigame/src/niuMaLasso.js"></script>
+<script>
+const scene = window.BaosLasso, ctx = document.querySelector('canvas').getContext('2d');
+const timeline = document.querySelector('input'), toggle = document.querySelector('#toggle');
+ctx.scale(2, 2);
+timeline.max = scene.duration;
+let hit = true, playing = false, start = 0, frame = 0;
+function paint(time) {
+  timeline.value = time;
+  scene.draw(ctx, time, hit);
+}
+function tick(now) {
+  const elapsed = Math.max(0, now - start);
+  if (elapsed > scene.duration + 620) play(!hit);
+  else {
+    paint(elapsed);
+    frame = requestAnimationFrame(tick);
+  }
+}
+function pause() {
+  cancelAnimationFrame(frame);
+  playing = false;
+  toggle.textContent = '继续';
+}
+function play(success, time = 0) {
+  cancelAnimationFrame(frame);
+  hit = success;
+  playing = true;
+  toggle.textContent = '暂停';
+  start = performance.now() - time;
+  tick(start + time);
+}
+timeline.oninput = () => { pause(); paint(+timeline.value); };
+toggle.onclick = () => playing ? pause() : play(hit, +timeline.value % scene.duration);
+document.querySelector('#hit').onclick = () => play(true);
+document.querySelector('#miss').onclick = () => play(false);
+play(true);
+</script>
+</html>

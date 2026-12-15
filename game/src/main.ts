@@ -19,6 +19,7 @@ import {
 } from "./logic/daily";
 import { addCatch, loadAlbum, progressText, type OwnedEntry } from "./logic/album";
 import { creatureSrc } from "./ui/creatureView";
+import "../../minigame/src/niuMaLasso.js";
 
 type Screen =
   | { id: "home" }
@@ -255,6 +256,48 @@ function renderEncounter(encounter: Encounter) {
   node.querySelector("#catch")!.addEventListener("click", () => go({ id: "catch", encounter }));
 }
 
+type CatchResult = Extract<Screen, { id: "success" | "flee" }>;
+
+function showCatchResult(result: CatchResult) {
+  const scene = (globalThis as typeof globalThis & {
+    BaosLasso?: {
+      width: number; height: number; duration: number;
+      draw(ctx: CanvasRenderingContext2D, ms: number, hit: boolean): void;
+    };
+  }).BaosLasso;
+  if (result.encounter.creature.id !== "niu-ma" || !scene || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    go(result);
+    return;
+  }
+  const panel = el(`<div class="hero">
+    <h2>牛马下班大作战</h2>
+    <canvas style="width:100%;border:2px solid;border-radius:10px" aria-label="牛仔 +1 抛出套索"></canvas>
+    <button class="btn ghost">跳过动画</button>
+  </div>`);
+  const canvas = panel.querySelector("canvas")!;
+  canvas.width = scene.width * 2;
+  canvas.height = scene.height * 2;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return go(result);
+  ctx.scale(2, 2);
+  root.replaceChildren(panel);
+  root.scrollTop = 0;
+  const start = performance.now();
+  const finish = () => { if (panel.isConnected) go(result); };
+  panel.querySelector("button")!.onclick = finish;
+  const animate = (now: number) => {
+    if (!panel.isConnected) return;
+    if (now - start >= scene.duration) return finish();
+    try {
+      scene.draw(ctx, now - start, result.id === "success");
+      requestAnimationFrame(animate);
+    } catch {
+      finish();
+    }
+  };
+  animate(start);
+}
+
 function renderCatch(encounter: Encounter) {
   const c = encounter.creature;
   const ratio = catchZoneRatio(c.rarity);
@@ -314,9 +357,9 @@ function renderCatch(encounter: Encounter) {
       const before = loadAlbum()[c.id];
       const isNew = !before;
       const entry = addCatch(c.id, encounter.scene);
-      go({ id: "success", encounter, entry, isNew });
+      showCatchResult({ id: "success", encounter, entry, isNew });
     } else {
-      go({ id: "flee", encounter });
+      showCatchResult({ id: "flee", encounter });
     }
   };
   node.querySelector("#stop")!.addEventListener("click", stop);

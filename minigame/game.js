@@ -45,6 +45,7 @@
   var DESIGN_WIDTH = 375; // 设计稿宽度（逻辑像素），高度随屏幕比例变化
 
   var doodle = require("./src/doodle");
+  var lasso = require("./src/niuMaLasso");
   var COLORS = doodle.colors;
   var RARITY_COLORS = doodle.rarity;
   var FONT_FAMILY = doodle.font;
@@ -709,6 +710,7 @@
 
   Game.prototype.go = function (next) {
     if (this.screen.id === "catch" && next.id !== "catch") this.catch = null;
+    if (this.screen.id === "lasso") this.touch = null;
     this.screen = next;
     this.scrollY = 0;
     this.render();
@@ -723,6 +725,7 @@
   Game.prototype.onAction = function (id, b) {
     var self = this;
     var s = this.screen;
+    if (id === "skip-lasso" && s.id === "lasso") return this.go(s.result);
     var daily = this.services.daily;
 
     if (id === "dialog-ok") {
@@ -958,14 +961,20 @@
       var before = this.services.album.loadAlbum()[cr.id];
       var isNew = !before;
       var entry = this.services.album.addCatch(cr.id, enc.scene);
-      this.go({ id: "success", encounter: enc, entry: entry, isNew: isNew });
+      this.showCatchResult({ id: "success", encounter: enc, entry: entry, isNew: isNew });
     } else {
-      this.go({ id: "flee", encounter: enc });
+      this.showCatchResult({ id: "flee", encounter: enc });
     }
   };
 
+  Game.prototype.showCatchResult = function (result) {
+    if (result.encounter.creature.id !== "niu-ma") return this.go(result);
+    this.go({ id: "lasso", start: nowMs(), result: result });
+  };
+
   Game.prototype.needsAnimation = function () {
-    return this.screen.id === "recognizing" || (this.screen.id === "catch" && this.catch && !this.catch.stopped);
+    return this.screen.id === "lasso" || this.screen.id === "recognizing" ||
+      (this.screen.id === "catch" && this.catch && !this.catch.stopped);
   };
 
   Game.prototype.ensureAnimation = function () {
@@ -1648,6 +1657,30 @@
     this.drawButton("stop", "停下！", m, btnY, W - m * 2, 56, "primary");
   };
 
+  Game.prototype.renderLasso = function (s) {
+    var elapsed = nowMs() - s.start;
+    if (elapsed >= lasso.duration) return this.go(s.result);
+    var ctx = this.ctx;
+    var top = this.screenInfo.safeTop / this.scale;
+    var avail = this.designHeight - top - this.screenInfo.safeBottom / this.scale;
+    var scale = Math.min((DESIGN_WIDTH - 28) / lasso.width, (avail - 136) / lasso.height);
+    if (scale <= 0) return this.go(s.result);
+    var y = top + (avail - lasso.height * scale) / 2;
+    this.text("牛马下班大作战", DESIGN_WIDTH / 2, y - 34, 21, COLORS.text, "center", true);
+    ctx.save();
+    try {
+      ctx.translate((DESIGN_WIDTH - lasso.width * scale) / 2, y);
+      ctx.scale(scale, scale);
+      lasso.draw(ctx, elapsed, s.result.id === "success");
+    } catch (err) {
+      ctx.restore();
+      return this.go(s.result);
+    }
+    ctx.restore();
+    this.drawButton("skip-lasso", "跳过动画", (DESIGN_WIDTH - 132) / 2,
+      y + lasso.height * scale + 16, 132, 44, "ghost");
+  };
+
   Game.prototype.renderSuccess = function (s) {
     var W = DESIGN_WIDTH;
     var H = this.designHeight;
@@ -1948,6 +1981,9 @@
       case "catch":
         this.renderCatch(sc.encounter);
         break;
+      case "lasso":
+        this.renderLasso(sc);
+        return;
       case "success":
         this.renderSuccess(sc);
         break;
