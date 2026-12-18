@@ -136,11 +136,15 @@ function resizeWithCanvas(wxObj, src, target) {
       return reject(e);
     }
     var img = null;
-    if (typeof canvas.createImage === "function") img = canvas.createImage();
+    if (!target && typeof wxObj.createImage === "function") img = wxObj.createImage();
+    else if (typeof canvas.createImage === "function") img = canvas.createImage();
     else if (typeof wxObj.createImage === "function") img = wxObj.createImage();
     if (!img) return reject(new Error("无法创建图片对象"));
     img.onload = function () {
       try {
+        // For placement, use the decoded display dimensions even if EXIF swaps the axes.
+        if (!target) target = fitSize(img.width, img.height);
+        if (!target) throw new Error("照片尺寸无效");
         canvas.width = target.width;
         canvas.height = target.height;
         var ctx = canvas.getContext("2d");
@@ -532,6 +536,9 @@ module.exports = {
   fitSize: fitSize,
   pickPhoto: pickPhoto,
   compressPhoto: compressPhoto,
+  exportDisplayFile: function (wxObj, src, timeoutMs) {
+    return withTimeout(resizeWithCanvas(wxObj, src, null), timeoutMs || COMPRESS_TIMEOUT_MS);
+  },
   readFile: readFile,
   exportImageBytes: exportImageBytes,
   mimeOfPath: mimeOfPath,

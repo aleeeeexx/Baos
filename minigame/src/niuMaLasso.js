@@ -9,8 +9,8 @@
   const mix = (a, b, n) => a + (b - a) * n;
   const smooth = n => n * n * (3 - 2 * n);
 
-  function draw(ctx, ms, hit) {
-    const t = Math.min(duration, Math.max(0, ms));
+  function draw(ctx, ms, hit, pose) {
+    const t = pose ? ms : Math.min(duration, Math.max(0, ms));
     const part = (a, b) => clamp((t - a) / (b - a));
     const ease = (a, b) => smooth(part(a, b));
     const wobble = sin(Math.floor(t / 85) * 4.2);
@@ -130,9 +130,9 @@
         dot(0, 26, 4);
         line([[-6,39],[-5,32,4,30,6,39]], 2.5);
       });
-      frame(-41 + run * 15, -103 - shock * 6, -.09 + .11 * wobble * kick - shock * .14, 1, 1, () => {
+      frame(-41 + run * 15, -103 - shock * 6, -.09 + .11 * wobble * kick - shock * .14 + (pose ? pose.tilt : 0), 1, 1, () => {
         for (const side of [-1, 1]) {
-          frame(side * 56, -46, 0, side, 1, () => {
+          frame(side * 56, -46, pose ? pose.flick * side : 0, side, 1, () => {
             path([[-24,-7],[6,-35,0,-66],[36,-23,12,-3,0,5]], paper, 3.7);
             path([[1,-63],[10,-47,13,-33],[4,-38]], ink, 1);
             path([[3,9],[31,-3,45,12,54,23],[41,42,16,38,3,26]], "#ffabcf", 3.5);
@@ -150,11 +150,11 @@
             if (shock) {
               oval(0, 4, 18, 19, paper, 3.5);
               dot(-4 * side, 1, 3.5);
-            } else if (run) {
+            } else if (run || (pose && pose.blink)) {
               line([[-11,6],[0,-6,14,4]], 3.5);
             } else {
               line([[-17,1],[14,-2],[10,8,-16,7]], 3);
-              dot(-6 * side, 4, 3.5);
+              dot(-6 * side + (pose ? pose.look * side : 0), 4, 3.5);
             }
             line([[11,20],[16,15],[18,21],[24,15]], 3, "#ff96a2");
           });
@@ -330,6 +330,11 @@
 
     ctx.save();
     try {
+      if (pose) {
+        ctx.lineCap = ctx.lineJoin = "round";
+        cow(pose.kick, pose.shock, 0);
+        return;
+      }
       ctx.beginPath();
       ctx.rect(0,0,W,H);
       ctx.clip();
@@ -339,8 +344,11 @@
       ctx.restore();
     }
   }
-  const api = { draw, width: W, height: H, duration };
+  function drawCow(ctx, ms, pose) {
+    draw(ctx, ms, false, pose);
+  }
+  const api = { draw, drawCow, width: W, height: H, duration };
   // Vite may also supply a CommonJS wrapper in production builds.
-  if (typeof window !== "undefined") root.BaosLasso = api;
+  if (typeof root.requestAnimationFrame === "function") root.BaosLasso = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

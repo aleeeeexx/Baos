@@ -42,6 +42,27 @@ var DEFAULT_CONFIG = {
   compressTimeoutMs: photoMod.COMPRESS_TIMEOUT_MS,
 };
 
+// 小游戏包独立运行，按同一规则复核服务端响应，只保留本次相遇所需的字段。
+function withAnchors(result, raw) {
+  if (!Array.isArray(raw)) return result;
+  var anchors = [];
+  for (var item of raw) {
+    if (!item || !["keyboard", "strap", "sofa"].includes(item.kind)) continue;
+    var box = item.box;
+    if (!Array.isArray(box) || box.length !== 4) continue;
+    var x = box[0], y = box[1], right = box[2], bottom = box[3];
+    if (![x, y, right, bottom, item.confidence].every(inUnitRange)) continue;
+    if (right <= x || bottom <= y) continue;
+    anchors.push({ kind: item.kind, box: [x, y, right, bottom], confidence: item.confidence });
+  }
+  if (anchors.length) result.anchors = anchors;
+  return result;
+}
+
+function inUnitRange(n) {
+  return Number.isFinite(n) && n >= 0 && n <= 1;
+}
+
 function validResult(data) {
   if (!data || typeof data !== "object") return null;
   var confidence = typeof data.confidence === "number" ? data.confidence : 0;
@@ -61,7 +82,7 @@ function validResult(data) {
           return t.trim();
         })
       : [];
-    return { environment: environment, tags: tags, confidence: confidence, objects: objects };
+    return withAnchors({ environment: environment, tags: tags, confidence: confidence, objects: objects }, data.anchors);
   }
   // 兼容旧 scene
   if (typeof data.scene === "string" && LEGACY_SCENES.indexOf(data.scene) !== -1) {
@@ -69,7 +90,7 @@ function validResult(data) {
     var envMap = { subway: "地铁", office: "办公室", home: "家", street: "马路", unknown: "无法判断" };
     var env = envMap[scene];
     var legacyTags = scene === "unknown" ? [] : [env];
-    return { environment: env, tags: legacyTags, confidence: confidence, objects: objects, scene: scene };
+    return withAnchors({ environment: env, tags: legacyTags, confidence: confidence, objects: objects, scene: scene }, data.anchors);
   }
   return null;
 }
@@ -124,8 +145,34 @@ function isTimeoutError(err) {
   return /timeout|timed out/i.test(msg) || (err && err.code === "timeout");
 }
 
+// A round owns at most one network operation. Some Mini Game runtimes
+// lack AbortController, so keep the cancellation state on that round.
+function createScanControl() {
+  return {
+    cancelled: false,
+    stop: null,
+    cancel: function () {
+      if (this.cancelled) return;
+      this.cancelled = true;
+      if (this.stop) this.stop();
+      this.stop = null;
+    },
+  };
+}
+
+function cancelled() {
+  return fail("cancelled", "已取消识别");
+}
+
+function abortTask(task) {
+  try {
+    if (task && typeof task.abort === "function") task.abort();
+  } catch (e) {}
+}
+
 /** 本地后端：wx.request 发送图片二进制 */
-function callLocal(wxObj, endpoint, bytes, mime, timeoutMs, hooks) {
+function callLocal(wxObj, endpoint, bytes, mime, timeoutMs, control) {
+  if (control.cancelled) return Promise.resolve(cancelled());
   return new Promise(function (resolve) {
     if (!wxObj || typeof wxObj.request !== "function") {
       resolve(fail("network", "网络连接失败"));
@@ -134,17 +181,18 @@ function callLocal(wxObj, endpoint, bytes, mime, timeoutMs, hooks) {
     var settled = false;
     var task = null;
     var timer = setTimeout(function () {
-      if (settled) return;
-      settled = true;
-      try {
-        if (task && typeof task.abort === "function") task.abort();
-      } catch (e) {}
-      resolve(fail("timeout", "识别超时了"));
+      done(fail("timeout", "识别超时了"));
+      abortTask(task);
     }, timeoutMs);
+    control.stop = function () {
+      done(cancelled());
+      abortTask(task);
+    };
     function done(outcome) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      control.stop = null;
       resolve(outcome);
     }
     try {
@@ -163,7 +211,6 @@ function callLocal(wxObj, endpoint, bytes, mime, timeoutMs, hooks) {
           done(isTimeoutError(err) ? fail("timeout", "识别超时了") : fail("network", "网络连接失败"));
         },
       });
-      if (hooks) hooks.task = task;
     } catch (e) {
       done(fail("network", "网络连接失败"));
     }
@@ -197,7 +244,7 @@ function withTimeout(promise, timeoutMs) {
   });
 }
 
-function cloudCall(cloud, name, opts) {
+function cloudCall(cloud, name, opts, onTask) {
   return new Promise(function (resolve, reject) {
     var o = {};
     Object.keys(opts).forEach(function (k) {
@@ -206,7 +253,8 @@ function cloudCall(cloud, name, opts) {
     o.success = resolve;
     o.fail = reject;
     try {
-      cloud[name](o);
+      var task = cloud[name](o);
+      if (onTask) onTask(task);
     } catch (e) {
       reject(e);
     }
@@ -221,7 +269,9 @@ function cloudCall(cloud, name, opts) {
  *   - 云函数调用若在作废之后才返回 / 失败：客户端再删一次这张照片（云函数正常执行时它自己也会删）。
  * 作废之前的失败沿用原逻辑：已拿到 fileID 时客户端尽力删除。
  */
-function callCloud(wxObj, filePath, cfg, timeoutMs) {
+function callCloud(wxObj, filePath, cfg, timeoutMs, control) {
+  if (control.cancelled) return Promise.resolve(cancelled());
+  var uploadTask;
   var cloud = wxObj && wxObj.cloud;
   if (!cloud || typeof cloud.uploadFile !== "function" || typeof cloud.callFunction !== "function") {
     return Promise.resolve(fail("server", "识别服务暂时不可用"));
@@ -247,7 +297,9 @@ function callCloud(wxObj, filePath, cfg, timeoutMs) {
     } catch (e) {}
   }
 
-  var run = cloudCall(cloud, "uploadFile", { cloudPath: cloudPath, filePath: filePath, config: envCfg }).then(function (up) {
+  var run = cloudCall(cloud, "uploadFile", { cloudPath: cloudPath, filePath: filePath, config: envCfg },
+    function (task) { uploadTask = task; }).then(function (up) {
+    uploadTask = null;
     var id = (up && up.fileID) || "";
     if (abandoned) {
       // 超时后上传才完成：不调用云函数，删除这张照片
@@ -281,22 +333,29 @@ function callCloud(wxObj, filePath, cfg, timeoutMs) {
   // 超时时同步作废（不等 promise 回调），这样超时之后才完成的上传一定能看到 abandoned
   var timed = new Promise(function (resolve, reject) {
     var settled = false;
-    var timer = setTimeout(function () {
+    function abandon(code) {
       if (settled) return;
       settled = true;
       abandoned = true;
-      reject(Object.assign(new Error("timeout"), { code: "timeout" }));
-    }, timeoutMs);
+      clearTimeout(timer);
+      control.stop = null;
+      abortTask(uploadTask);
+      reject(Object.assign(new Error(code), { code: code }));
+    }
+    var timer = setTimeout(function () { abandon("timeout"); }, timeoutMs);
+    control.stop = function () { abandon("cancelled"); };
     run.then(
       function (v) {
         if (settled) return;
         settled = true;
+        control.stop = null;
         clearTimeout(timer);
         resolve(v);
       },
       function (e) {
         if (settled) return;
         settled = true;
+        control.stop = null;
         clearTimeout(timer);
         reject(e);
       }
@@ -305,12 +364,14 @@ function callCloud(wxObj, filePath, cfg, timeoutMs) {
 
   return timed.then(
     function (res) {
+      if (!res || !res.result || res.result.deleted !== true) deleteUploaded(uploadedId);
       return outcomeFromResponse(200, res && res.result);
     },
     function (err) {
       abandoned = true;
       // 超时或调用失败时，云函数可能没来得及删图；客户端尽力删除自己上传的照片
       deleteUploaded(uploadedId);
+      if (control.cancelled) return cancelled();
       if (isTimeoutError(err)) return fail("timeout", "识别超时了");
       var msg = String((err && (err.errMsg || err.message)) || "");
       if (/request:fail|network|网络/i.test(msg)) return fail("network", "网络连接失败");
@@ -320,7 +381,7 @@ function callCloud(wxObj, filePath, cfg, timeoutMs) {
 }
 
 /**
- * 创建识别器：recognizer(photo, source) -> Promise<outcome>
+ * 创建识别器：recognizer(photo, source, control?) -> Promise<outcome>
  * config: { backend?: "local" | "cloud", endpoint?, timeoutMs?, cloudEnv? }
  */
 function createRecognizer(wxObj, config) {
@@ -337,58 +398,85 @@ function createRecognizer(wxObj, config) {
     return (photo && (photo.tempFilePath || photo.path)) || "";
   }
 
-  function sendBytes(bytes, mime, timeoutMs) {
-    return callLocal(wxObj, cfg.endpoint, bytes, mime, timeoutMs);
+  function sendBytes(bytes, mime, timeoutMs, control) {
+    return callLocal(wxObj, cfg.endpoint, bytes, mime, timeoutMs, control);
   }
 
-  function sendExported(src, timeoutMs) {
+  function sendExported(src, timeoutMs, control) {
+    if (control.cancelled) return Promise.resolve(cancelled());
     return photoMod.exportImageBytes(wxObj, src, { timeoutMs: Number(cfg.compressTimeoutMs) || undefined }).then(function (packed) {
-      return sendBytes(packed.bytes, packed.mime, timeoutMs);
+      return sendBytes(packed.bytes, packed.mime, timeoutMs, control);
     });
   }
 
   // 开发者工具里的临时路径经常无法 readFile / getImageInfo。文件读失败时画到 Canvas 再取字节；
   // 压缩后的路径也画不出来时，再试原图路径。
-  function sendLocalPhoto(path, original, timeoutMs) {
+  function sendLocalPhoto(path, original, timeoutMs, control) {
     function badImage(err) {
-      if (typeof console !== "undefined") console.warn("照片无法读取", err && (err.errMsg || err.message || err));
+      if (typeof console !== "undefined") console.warn("照片无法读取");
       return fail("bad_image", "这张照片无法读取，请换一张");
     }
     return photoMod.readFile(wxObj, path).then(
       function (bytes) {
-        return sendBytes(bytes, photoMod.mimeOfPath(path), timeoutMs);
+        return sendBytes(bytes, photoMod.mimeOfPath(path), timeoutMs, control);
       },
       function (err) {
-        if (typeof console !== "undefined") console.warn("读取照片文件失败，改用画布导出", path, err && (err.errMsg || err.message || err));
-        return sendExported(path, timeoutMs).then(null, function (exportErr) {
-          if (original && original !== path) return sendExported(original, timeoutMs).then(null, badImage);
+        if (typeof console !== "undefined") console.warn("读取照片文件失败，改用画布导出");
+        return sendExported(path, timeoutMs, control).then(null, function (exportErr) {
+          if (original && original !== path) return sendExported(original, timeoutMs, control).then(null, badImage);
           return badImage(exportErr);
         });
       }
     );
   }
 
-  return function recognize(photo) {
-    var timeoutMs = Number(cfg.timeoutMs) || SCAN_TIMEOUT_MS;
-    var original = sourcePath(photo);
+  function standardScan(photo, original, timeoutMs, control) {
+    if (control.cancelled) return Promise.resolve(cancelled());
     return photoMod.compressPhoto(wxObj, photo, { timeoutMs: Number(cfg.compressTimeoutMs) || undefined }).then(
       function (c) {
-        if (cfg.backend === "cloud") return callCloud(wxObj, c.path, cfg, timeoutMs);
-        return sendLocalPhoto(c.path, original, timeoutMs);
+        if (control.cancelled) return cancelled();
+        if (cfg.backend === "cloud") return callCloud(wxObj, c.path, cfg, timeoutMs, control);
+        return sendLocalPhoto(c.path, original, timeoutMs, control);
       },
       function (err) {
         if (err && err.code === "timeout") return fail("timeout", "识别超时了");
         if (cfg.backend === "cloud" || !original) {
-          if (typeof console !== "undefined") console.warn("照片无法读取", err && (err.errMsg || err.message || err));
+          if (typeof console !== "undefined") console.warn("照片无法读取");
           return fail("bad_image", "这张照片无法读取，请换一张");
         }
-        if (typeof console !== "undefined") console.warn("压缩照片失败，改用画布导出", err && (err.errMsg || err.message || err));
-        return sendExported(original, timeoutMs).then(null, function (exportErr) {
-          if (typeof console !== "undefined") console.warn("照片无法读取", exportErr && (exportErr.errMsg || exportErr.message || exportErr));
+        if (typeof console !== "undefined") console.warn("压缩照片失败，改用画布导出");
+        return sendExported(original, timeoutMs, control).then(null, function (exportErr) {
+          if (typeof console !== "undefined") console.warn("照片无法读取");
           return fail("bad_image", "这张照片无法读取，请换一张");
         });
       }
     );
+  }
+
+  return function recognize(photo, source, control) {
+    control = control || createScanControl();
+    if (control.cancelled) return Promise.resolve(cancelled());
+    var timeoutMs = Number(cfg.timeoutMs) || SCAN_TIMEOUT_MS;
+    var original = sourcePath(photo);
+    if (!cfg.alignPhoto || !original) return standardScan(photo, original, timeoutMs, control);
+
+    // Rasterize with the same decoder as the round photo. EXIF rotation and
+    // mirroring must not be applied a second time by the recognition service.
+    var limit = Number(cfg.compressTimeoutMs) || undefined;
+    var cloud = cfg.backend === "cloud";
+    var prepare = cloud ? photoMod.exportDisplayFile(wxObj, original, limit)
+      : photoMod.exportImageBytes(wxObj, original, { timeoutMs: limit });
+    return prepare.then(function (data) {
+      return cloud ? callCloud(wxObj, data, cfg, timeoutMs, control) : sendBytes(data.bytes, data.mime, timeoutMs, control);
+    }, function (err) {
+      if (err && err.code === "timeout") return fail("timeout", "识别超时了");
+      // Only local conversion failed. Submit once via the old path, ignoring
+      // coordinates because this path may preserve orientation metadata.
+      return standardScan(photo, original, timeoutMs, control).then(function (outcome) {
+        if (outcome.ok) delete outcome.result.anchors;
+        return outcome;
+      });
+    });
   };
 }
 
@@ -401,4 +489,5 @@ module.exports = {
   validResult: validResult,
   outcomeFromResponse: outcomeFromResponse,
   createRecognizer: createRecognizer,
+  createScanControl: createScanControl,
 };

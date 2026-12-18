@@ -1,0 +1,56 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { bootGame } from "./mock-game.mjs";
+import scene from "../src/photoScene.js";
+
+const photo = { width: 1200, height: 800 };
+const sticker = {width:256,height:230};
+const area = {x:0,y:0,w:360,h:500};
+test("提示只累计前台可点击时间，重绘不改变位置", () => {
+  const {g} = bootGame();
+  const s = scene.create(photo, sticker, () => 0.33);
+  const original = scene.draw(g.ctx,s,area,10);
+  scene.pause(s,1010);
+  assert.deepEqual(scene.draw(g.ctx,s,area,9990,false),original);
+  scene.draw(g.ctx,s,area,10000);
+  assert.deepEqual(scene.draw(g.ctx,s,area,13999),original);
+  const hinted = scene.draw(g.ctx,s,area,14000);
+  assert.equal(hinted.length,2);
+  assert.deepEqual(hinted[0],original[0]);
+  assert.equal(scene.create(null,sticker),null);
+  assert.equal(scene.create(photo,null),null);
+});
+
+test("点空、点箭头、连点、失败重试、一次入册", async () => {
+  const {g,tap} = bootGame();
+  g.recognizer = () => ({ok:true,result:{environment:"地铁",tags:["吊环"]}});
+  g.startRecognize({tempFilePath:"wxfile://test"},"album");
+  await new Promise(r=>setImmediate(r));
+  assert.ok(g.buttons.some(b=>b.id==="catch"),"无贴纸时可用旧页");
+  g.scene = scene.create(photo,sticker,()=>0);
+  g.scene.elapsed = 5000;
+  g.render();
+  const enc = g.screen.encounter;
+  g.handleTap(175,330);
+  assert.equal(g.screen.id,"encounter");
+  const arrow = g.buttons.filter(b=>b.id==="found")[1];
+  g.handleTap(arrow.x+24,arrow.y+24);
+  assert.equal(g.screen.id,"catch");
+  g.handleTap(12,12);
+  assert.equal(g.screen.id,"catch");
+  g.catch.armed = true;
+  g.catch.pos = 0;
+  g.stopCatch();
+  assert.equal(g.screen.id,"flee");
+  tap("retry");
+  assert.equal(g.screen.encounter,enc);
+  assert.equal(g.services.remainingScans(),4);
+  g.catch.armed = true;
+  g.catch.pos = 0.5;
+  g.stopCatch();
+  g.stopCatch();
+  assert.equal(g.screen.id,"success");
+  assert.equal(g.screen.entry.count,1);
+  g.onAction("album");
+  assert.equal(g.scene,null);
+});

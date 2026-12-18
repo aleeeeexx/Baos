@@ -458,7 +458,7 @@ async function browserScan(mock, initialDaily) {
     });
     await page.goto(baseUrl, { waitUntil: "networkidle0" });
     await page.evaluate((d) => {
-      localStorage.setItem("baos_privacy_ok_v1", "1");
+      localStorage.setItem("baos_privacy_ok_v2", "1");
       if (d) localStorage.setItem("baos_daily_v1", JSON.stringify(d));
       else localStorage.removeItem("baos_daily_v1");
     }, initialDaily || null);
@@ -481,13 +481,24 @@ async function browserScan(mock, initialDaily) {
       retry: !!document.querySelector("#retry"),
       heading: document.querySelector("h2")?.textContent || "",
     }));
+    if (mock.body?.scene === "unknown") {
+      await page.click("#retry");
+      await page.waitForSelector("#file-album", { timeout: 2000 });
+      await page.evaluate(() => window.__baos.go({ id: "unknown" }));
+      await page.click("#home");
+      await page.waitForSelector("#btn-scan", { timeout: 2000 });
+    }
     return { beforeLeft, afterState };
   } finally {
     await page.close();
   }
 }
 
+const office = { environment: "办公室", tags: ["办公室"], confidence: 0.9, objects: [] };
+const withKeyboard = { ...office, anchors: [{ kind: "keyboard", box: [0.18, 0.55, 0.82, 0.78], confidence: 0.91 }] };
 const OUTCOMES = {
+  office_plain: { mock: { status: 200, body: office }, outcome: { ok: true, result: office } },
+  office_located: { mock: { status: 200, body: withKeyboard }, outcome: { ok: true, result: withKeyboard } },
   success_subway: { mock: { status: 200, body: { scene: "subway", confidence: 0.9, objects: [] } }, outcome: { ok: true, result: { scene: "subway", confidence: 0.9, objects: [] } } },
   success_rider: { mock: { status: 200, body: { scene: "street", confidence: 0.8, objects: ["delivery_rider"] } }, outcome: { ok: true, result: { scene: "street", confidence: 0.8, objects: ["delivery_rider"] } } },
   unknown: { mock: { status: 200, body: { scene: "unknown", confidence: 0.2, objects: [] } }, outcome: { ok: true, result: { scene: "unknown", confidence: 0.2, objects: [] } } },

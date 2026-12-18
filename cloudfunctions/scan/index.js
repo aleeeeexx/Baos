@@ -15,7 +15,7 @@
  * 给 scan/ 目录配置生命周期清理；对云函数做频率限制。见 cloudfunctions/README.md。
  *
  * 输出（与本地识别后端 game/server/scan-api.mjs 的响应体一致，另加 statusCode 和 deleted）：
- *   成功：{ statusCode: 200, environment, tags, objects, confidence, elapsedMs, deleted, elapsedMs, deleted }
+ *   成功：{ statusCode: 200, environment, tags, objects, confidence, anchors?, elapsedMs, deleted }
  *   失败：{ statusCode, error, message, deleted }
  *     error 取值：bad_request / bad_image / download_failed / no_key / model_timeout /
  *                 model_network / model_busy / model_auth / model_error / bad_model_output / server_error
@@ -124,13 +124,18 @@ async function main(event, context, deps) {
   } finally {
     // 照片识别后删除：无论成功、失败、超时都尝试删除云存储里的照片
     if (fileID) {
-      try {
-        cloud = cloud || deps.cloud || getCloud();
-        var del = await cloud.deleteFile({ fileList: [fileID] });
-        deleted = deleteSucceeded(del, fileID);
-      } catch (e) {
-        deleted = false;
+      // Retry cleanup only, never upload or run the model a second time.
+      for (var attempt = 0; attempt < 3 && !deleted; attempt++) {
+        if (attempt) await new Promise(function (resolve) { setTimeout(resolve, 50 * attempt); });
+        try {
+          cloud = cloud || deps.cloud || getCloud();
+          var del = await cloud.deleteFile({ fileList: [fileID] });
+          deleted = deleteSucceeded(del, fileID);
+        } catch (e) {
+          deleted = false;
+        }
       }
+      if (!deleted) console.warn("[scan] temporary photo cleanup failed");
     }
     image = null;
   }

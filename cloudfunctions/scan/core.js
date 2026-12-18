@@ -17,6 +17,7 @@
  */
 "use strict";
 
+var anchors = require("./anchors");
 var LEGACY_SCENES = ["subway", "office", "home", "street", "unknown"];
 var OBJECTS = ["delivery_rider", "delivery_bag", "delivery_box"];
 var MAX_BYTES = 8 * 1024 * 1024;
@@ -51,7 +52,7 @@ function str(v) {
   return typeof v === "string" ? v.trim() : "";
 }
 
-/** 决定使用哪个模型和 Key。返回 { provider, model, url, key, timeoutMs } */
+/** 决定使用哪个模型和 Key。返回 { provider, model, url, key, timeoutMs, anchorsEnabled } */
 function resolveModelConfig(env) {
   env = env || {};
   var p = str(env.SCAN_PROVIDER).toLowerCase();
@@ -71,6 +72,7 @@ function resolveModelConfig(env) {
     url: str(env.SCAN_MODEL_URL) || (provider.name === "zhipu" ? str(env.ZHIPU_API_URL) : "") || provider.defaultUrl,
     key: key,
     timeoutMs: timeout,
+    anchorsEnabled: env.SCAN_ANCHORS === "1",
   };
 }
 
@@ -91,7 +93,7 @@ function detectMime(buf) {
 }
 
 /** 校验模型输出：environment + tags；兼容旧 scene 字段 */
-function parseModelOutput(text) {
+function parseModelOutput(text, anchorsEnabled) {
   if (typeof text !== "string") return null;
   var raw = text.trim();
   var fence = String.fromCharCode(96).repeat(3);
@@ -150,7 +152,8 @@ function parseModelOutput(text) {
     environment = "无法判断";
   }
 
-  return { environment: environment, tags: tags, objects: objects, confidence: confidence };
+  var result = { environment: environment, tags: tags, objects: objects, confidence: confidence };
+  return anchorsEnabled ? anchors.withAnchors(result, obj.anchors) : result;
 }
 
 function buildPayload(cfg, imageBuf, mime) {
@@ -161,7 +164,7 @@ function buildPayload(cfg, imageBuf, mime) {
         role: "user",
         content: [
           { type: "image_url", image_url: { url: "data:" + mime + ";base64," + imageBuf.toString("base64") } },
-          { type: "text", text: PROMPT },
+          { type: "text", text: cfg.anchorsEnabled ? anchors.anchorPrompt(PROMPT) : PROMPT },
         ],
       },
     ],
@@ -175,7 +178,7 @@ function buildPayload(cfg, imageBuf, mime) {
 /**
  * 调用视觉模型。fetchImpl 可注入（测试用模拟响应）。
  * 返回 { status, body }，含义同本地后端：
- *   200 { scene, confidence, objects, elapsedMs }
+ *   200 { environment, tags, objects, confidence, anchors?, elapsedMs }
  *   4xx/5xx { error, message }
  */
 async function callModel(imageBuf, mime, cfg, fetchImpl) {
@@ -250,11 +253,11 @@ async function callModel(imageBuf, mime, cfg, fetchImpl) {
     var c = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
     content = typeof c === "string" ? c : Array.isArray(c) ? c.map(function (p) { return (p && p.text) || ""; }).join("") : "";
   } catch (e) {}
-  var parsed = parseModelOutput(content);
+  var parsed = parseModelOutput(content, cfg.anchorsEnabled);
   if (!parsed) {
     return { status: 502, body: { error: "bad_model_output", message: "模型输出不符合约定格式", elapsedMs: elapsedMs } };
   }
-  return { status: 200, body: { environment: parsed.environment, tags: parsed.tags, objects: parsed.objects, confidence: parsed.confidence, elapsedMs: elapsedMs } };
+  return { status: 200, body: Object.assign(parsed, { elapsedMs: elapsedMs }) };
 }
 
 /**

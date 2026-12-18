@@ -15,7 +15,7 @@ const storageMod = require(path.join(MINIGAME, "src/logic/storage.js"));
 const dailyMod = require(path.join(MINIGAME, "src/logic/daily.js"));
 const servicesMod = require(path.join(MINIGAME, "src/platform/services.js"));
 
-const PRIVACY = "baos_privacy_ok_v1";
+const PRIVACY = "baos_privacy_ok_v2";
 const today = () => dailyMod.shanghaiDate(Date.now());
 
 function fakeWx(data = {}, opts = {}) {

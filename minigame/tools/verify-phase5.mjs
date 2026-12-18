@@ -394,7 +394,7 @@ try {
 
   // ================= 2. 跨北京时间日期 =================
   const bj = (y, m, d, hh, mm) => Date.UTC(y, m - 1, d, hh - 8, mm);
-  await freshBoot({ baos_privacy_ok_v1: "1" }, { nowMs: bj(2026, 12, 11, 23, 30) });
+  await freshBoot({ baos_privacy_ok_v2: "1" }, { nowMs: bj(2026, 12, 11, 23, 30) });
   await scanAndCatch("office");
   await tap("home");
   s = await state();
@@ -410,7 +410,7 @@ try {
   check("跨北京时间 0 点后回到前台（wx.onShow）：首页次数重置为 5", s.remaining === 5 && s.daily.date === "2026-12-12" && s.texts.some((t) => t === "今日剩余扫描 5 / 5+广告"), { remaining: s.remaining, daily: s.daily });
   await shot("04-after-date-change-onshow");
 
-  await freshBoot({ baos_privacy_ok_v1: "1" }, { nowMs: bj(2026, 12, 11, 22, 0) });
+  await freshBoot({ baos_privacy_ok_v2: "1" }, { nowMs: bj(2026, 12, 11, 22, 0) });
   await scanAndCatch("office");
   await tap("home");
   s = await state();
@@ -423,7 +423,7 @@ try {
   await shot("05-next-day-reenter");
 
   // 北京时间 12-12 07:00（UTC 12-11 23:00）→ 北京时间 12-12 09:00：UTC 已跨日但北京时间同一天
-  await freshBoot({ baos_privacy_ok_v1: "1" }, { nowMs: bj(2026, 12, 12, 7, 0) });
+  await freshBoot({ baos_privacy_ok_v2: "1" }, { nowMs: bj(2026, 12, 12, 7, 0) });
   await scanAndCatch("street");
   await tap("home");
   await setNow(bj(2026, 12, 12, 9, 0));
@@ -438,7 +438,7 @@ try {
   const mc = require(path.join(MINIGAME, "src/logic/daily.js")).DAILY_LIMITS;
   check("免费扫描次数、广告加次上限、免费再试、广告再试上限与浏览器版一致", mc.FREE_SCANS === bc.FREE_SCANS && mc.AD_SCANS_CAP === bc.AD_SCANS_CAP && mc.FREE_RETRY === bc.FREE_RETRY && mc.AD_RETRY_CAP === bc.AD_RETRY_CAP, { browser: bc, minigame: mc });
 
-  await freshBoot({ baos_privacy_ok_v1: "1" });
+  await freshBoot({ baos_privacy_ok_v2: "1" });
   for (let i = 0; i < bc.FREE_SCANS; i++) {
     await tap("scan");
     await setPlan({ kind: "scene", scene: "unknown", delay: 80 });
@@ -469,7 +469,7 @@ try {
   check(`广告加次达到上限 ${bc.AD_SCANS_CAP} 次后再点提示已达上限`, !!s.dialog && /已达上限/.test(s.dialog) && s.remaining === 0, { dialog: s.dialog });
   await closeDialog();
 
-  await freshBoot({ baos_privacy_ok_v1: "1" });
+  await freshBoot({ baos_privacy_ok_v2: "1" });
   await tap("scan");
   await setPlan({ kind: "scene", scene: "home", delay: 100 });
   await tap("pick-album");
@@ -504,7 +504,7 @@ try {
   check("重新进入后，当日再试用完的状态仍在", s.buttons.some((b) => b.id === "retry" && /今日再试已用完/.test(b.label) && b.disabled), s.buttons.map((b) => b.label));
 
   // ================= 4. 写入失败 =================
-  await freshBoot({ baos_privacy_ok_v1: "1" });
+  await freshBoot({ baos_privacy_ok_v2: "1" });
   await page.evaluate(() => localStorage.setItem("__failWrites", "1"));
   s = await scanAndCatch("subway");
   const caught3 = s.encounter;
@@ -534,7 +534,7 @@ try {
   check("存储恢复并补写后重新进入：百宝册和次数仍在（剩余 2）", s.album[caught3.id] && s.album[caught3.id].count === 2 && s.remaining === 2, { album: s.album, remaining: s.remaining });
 
   // ================= 5. 分享 / 广告 / 本周限定 =================
-  await freshBoot({ baos_privacy_ok_v1: "1" });
+  await freshBoot({ baos_privacy_ok_v2: "1" });
   s = await state();
   check("首页「本周限定」入口显示本周限定宝贝和倒计时，不再标注占位", s.buttons.some((b) => b.id === "limited" && /本周限定 · /.test(b.label) && /还剩 /.test(b.label) && !/占位/.test(b.label)), s.buttons.map((b) => b.label));
   check("首页底部注明云开发占位与广告位提示", s.texts.some((t) => /云开发仍为占位/.test(t) && /广告/.test(t)), s.texts);

@@ -12,10 +12,18 @@ import {
   sceneDisplayLabel,
 } from "../data/attributes";
 
+export interface PhotoAnchor {
+  kind: "keyboard" | "strap" | "sofa";
+  /** 方向校正后上传图的归一化左、上、右、下边界。 */
+  box: [number, number, number, number];
+  confidence: number;
+}
+
 /** 新识别结果；保留 scene 以兼容旧 mock / 存档过渡 */
 export interface ScanResult {
   environment?: string;
   tags?: string[];
+  anchors?: PhotoAnchor[];
   scene?: string;
   confidence: number;
   objects: string[];
@@ -28,6 +36,7 @@ export interface Encounter {
   scene: string;
   environment?: string;
   tags?: string[];
+  anchors?: PhotoAnchor[];
   createdAt: number;
 }
 
@@ -131,6 +140,7 @@ export function spawnCreature(scan: ScanResult, rng: () => number = Math.random)
     scene: env || sceneDisplayLabel(scan.scene) || "",
     environment: env,
     tags: built.tags,
+    ...(scan.anchors?.length ? { anchors: scan.anchors } : {}),
     createdAt: Date.now(),
   };
 }

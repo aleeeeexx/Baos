@@ -248,7 +248,7 @@ async function freshBoot(nowMs, size = SIZE) {
   await page.goto(pathToFileURL(htmlPath).href, { waitUntil: "load" });
   await page.evaluate((nowMs) => {
     localStorage.clear();
-    localStorage.setItem("wxstore:baos_privacy_ok_v1", "1");
+    localStorage.setItem("wxstore:baos_privacy_ok_v2", "1");
     localStorage.setItem("__nowMs", String(nowMs));
   }, nowMs);
   await page.reload({ waitUntil: "load" });

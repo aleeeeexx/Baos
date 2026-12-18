@@ -378,11 +378,31 @@ test("云函数入口：识别失败、下载失败、图片不合法、未配�
   assert.deepEqual(cloud.log.deleted, ["cloud://env.bucket/scan/1733900000005-5.jpg"]);
 });
 
+test("云函数清理时异常、失败状态均会重试，删除成功后停止，模型只调用一次", async () => {
+  const fileID = "cloud://env.bucket/scan/1733900000006-6.jpg";
+  const cloud = mockCloud({ [fileID]: JPEG });
+  let count = 0, calls = 0;
+  const remove = cloud.deleteFile;
+  cloud.deleteFile = async opts => {
+    if (++count === 1) throw Error("temporary");
+    if (count === 2) return { fileList: [{ fileID, status: -1 }] };
+    return remove(opts);
+  };
+  const model = reply({ environment: "家", tags: ["家"], confidence: 0.6, objects: [] });
+  const out = await scanFn.main({ fileID }, {}, {
+    cloud, env: { VL_API_KEY: FAKE_KEY }, fetch(...args) { calls++; return model(...args); },
+  });
+  assert.equal(out.deleted, true);
+  assert.equal(count, 3);
+  assert.equal(calls, 1);
+});
+
 test("云函数入口：删除失败时如实标记 deleted=false；缺少输入返回 bad_request；imageBase64 可用于本地联调", async () => {
   const cloud = mockCloud({ "cloud://env.bucket/scan/1733900000006-6.jpg": JPEG }, { deleteFail: true });
   let out = await scanFn.main({ fileID: "cloud://env.bucket/scan/1733900000006-6.jpg" }, {}, { cloud, env: { VL_API_KEY: FAKE_KEY }, fetch: reply({ environment: "家", tags: ["家"], confidence: 0.6, objects: [] }) });
   assert.equal(out.statusCode, 200);
   assert.equal(out.deleted, false);
+  assert.equal(cloud.log.deleted.length, 3);
 
   out = await scanFn.main({}, {}, { cloud: mockCloud({}), env: {}, fetch: reply({}) });
   assert.equal(out.statusCode, 400);

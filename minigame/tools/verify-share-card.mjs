@@ -438,7 +438,7 @@ async function saveCardPng(name) {
 }
 
 async function bootShare(opts = {}) {
-  await freshBoot({ baos_privacy_ok_v1: "1" });
+  await freshBoot({ baos_privacy_ok_v2: "1" });
   await page.evaluate((opts) => {
     window.__exportMode = opts.exportMode || "temp";
     window.__saveMode = "ok";

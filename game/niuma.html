@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#fffbed" />
+  <title>宝的梦 · 工位奇遇</title>
+  <link rel="icon" href="/doodle/star.jpg" />
+  <link rel="stylesheet" href="/src/pop/pop.css" />
+</head>
+<body>
+<main id="stage" data-state="loading">
+  <header>
+    <strong>宝的梦<span>✦</span></strong>
+    <div class="switch" role="group" aria-label="出场方式">
+      <button id="paper" aria-pressed="true">撕纸版</button><button id="old" aria-pressed="false">原版</button>
+    </div>
+    <button id="sound" aria-label="音效" aria-pressed="true">
+      <svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3Z"/><path class="wave" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="mute" d="m16 9 6 6m0-6-6 6"/></svg>
+    </button>
+  </header>
+  <section id="view">
+    <canvas id="scene" aria-label="工位照片"></canvas>
+    <div id="finder"><i></i><i></i><i></i><i></i></div>
+    <div id="speech"></div>
+    <div id="identity"><em>N</em> 牛马</div>
+    <div id="message" aria-live="polite"></div>
+  </section>
+  <footer>
+    <div id="tools">
+      <button id="pick"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="3"/><circle cx="8" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 5 6"/></svg>换照片</button>
+      <button id="shutter"><svg viewBox="0 0 24 24"><path d="M2 9q0-2 2-2h3l2-3h6l2 3h3q2 0 2 2v10H2Z"/><circle cx="12" cy="13" r="4"/></svg>拍一下</button>
+      <button id="reset"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></svg>示例图</button>
+    </div>
+    <div id="timing"><div id="zone"></div><i id="pin"></i></div>
+    <button id="action"></button>
+    <small id="note">牛马出场试玩 · 不扣次数，不上传照片</small>
+    <input hidden id="file" type="file" accept="image/*"/>
+  </footer>
+</main>
+<script type="module" src="/src/pop/main.ts"></script>
+</body>
+</html>

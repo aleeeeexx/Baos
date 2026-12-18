@@ -1,4 +1,4 @@
-import type { ScanResult } from "./spawn";
+import type { PhotoAnchor, ScanResult } from "./spawn";
 
 /** 本地识别后端地址（Vite 开发 / 预览服务器的中间件）。正式版改为调用微信云函数。 */
 export const SCAN_ENDPOINT = "/api/scan";
@@ -7,6 +7,7 @@ export const SCAN_ENDPOINT = "/api/scan";
 export const SCAN_TIMEOUT_MS = 35000;
 
 const LEGACY_SCENES = ["subway", "office", "home", "street", "unknown"] as const;
+const DELIVERY_OBJECTS = ["delivery_rider", "delivery_bag", "delivery_box"];
 const MAX_EDGE = 1024;
 
 export type RecognizeOutcome =
@@ -15,34 +16,49 @@ export type RecognizeOutcome =
 
 /** 上传前压缩：长边不超过 1024，转 JPEG，减少上传和模型耗时 */
 export async function compressPhoto(file: Blob): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
-  const w = Math.max(1, Math.round(bitmap.width * scale));
-  const h = Math.max(1, Math.round(bitmap.height * scale));
   const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+    const w = canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    const h = canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("无法创建照片画布");
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.85),
+    );
+    // Never substitute the original file with its EXIF metadata and unverified axes.
+    if (!blob || !blob.size) throw new Error("无法导出照片");
+    return blob;
+  } finally {
     bitmap.close();
-    return file;
+    canvas.width = canvas.height = 0;
   }
-  ctx.drawImage(bitmap, 0, 0, w, h);
-  bitmap.close();
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/jpeg", 0.85),
-  );
-  canvas.width = 0;
-  canvas.height = 0;
-  return blob ?? file;
 }
 
-function validResult(data: unknown): ScanResult | null {
+function withAnchors(result: ScanResult, raw: unknown): ScanResult {
+  if (!Array.isArray(raw)) return result;
+  const anchors: PhotoAnchor[] = [];
+  for (const item of raw) {
+    if (!item || !["keyboard", "strap", "sofa"].includes(item.kind)) continue;
+    const { kind, box, confidence } = item;
+    if (!Array.isArray(box) || box.length !== 4) continue;
+    const [left, top, right, bottom] = box;
+    if (![left, top, right, bottom, confidence].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) continue;
+    if (right <= left || bottom <= top) continue;
+    anchors.push({ kind, box: [left, top, right, bottom], confidence });
+  }
+  if (anchors.length) result.anchors = anchors;
+  return result;
+}
+
+export function validResult(data: unknown): ScanResult | null {
   if (!data || typeof data !== "object") return null;
   const d = data as Record<string, unknown>;
   const confidence = typeof d.confidence === "number" ? d.confidence : 0;
   const objects = Array.isArray(d.objects)
-    ? d.objects.filter((o): o is string => typeof o === "string")
+    ? d.objects.filter((o): o is string => typeof o === "string" && DELIVERY_OBJECTS.includes(o))
     : [];
   if (typeof d.environment === "string" && d.environment.trim()) {
     let environment = d.environment.trim();
@@ -50,7 +66,7 @@ function validResult(data: unknown): ScanResult | null {
     const tags = Array.isArray(d.tags)
       ? d.tags.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => t.trim())
       : [];
-    return { environment, tags, confidence, objects };
+    return withAnchors({ environment, tags, confidence, objects }, d.anchors);
   }
   if (typeof d.scene === "string" && (LEGACY_SCENES as readonly string[]).includes(d.scene)) {
     const scene = d.scene;
@@ -62,13 +78,13 @@ function validResult(data: unknown): ScanResult | null {
       unknown: "无法判断",
     };
     const env = envMap[scene]!;
-    return {
+    return withAnchors({
       environment: env,
       tags: scene === "unknown" ? [] : [env],
       confidence,
       objects,
       scene,
-    };
+    }, d.anchors);
   }
   return null;
 }
@@ -77,9 +93,12 @@ function validResult(data: unknown): ScanResult | null {
  * 真实识别：把照片发给本地后端，由后端调用视觉模型。
  * API Key 只在后端，客户端不接触。失败时不回退到模拟结果。
  */
-export async function recognizePhoto(image: Blob): Promise<RecognizeOutcome> {
+export async function recognizePhoto(image: Blob, signal?: AbortSignal): Promise<RecognizeOutcome> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SCAN_TIMEOUT_MS);
+  const cancel = () => controller.abort();
+  if (signal?.aborted) cancel();
+  signal?.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(cancel, SCAN_TIMEOUT_MS);
   try {
     let photo: Blob;
     try {
@@ -87,6 +106,7 @@ export async function recognizePhoto(image: Blob): Promise<RecognizeOutcome> {
     } catch {
       return { ok: false, reason: "bad_image", message: "这张照片无法读取，请换一张" };
     }
+    if (controller.signal.aborted) return { ok: false, reason: "timeout", message: "识别已结束" };
     const res = await fetch(SCAN_ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": photo.type || "image/jpeg" },
@@ -123,6 +143,7 @@ export async function recognizePhoto(image: Blob): Promise<RecognizeOutcome> {
     }
     return { ok: false, reason: "network", message: "网络连接失败" };
   } finally {
+    signal?.removeEventListener("abort", cancel);
     clearTimeout(timer);
   }
 }

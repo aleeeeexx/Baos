@@ -6,6 +6,7 @@ import {
   type Series,
 } from "./data/creatures";
 import { sceneDisplayLabel } from "./data/attributes";
+import { unlock } from "./pop/sound";
 import { recognizePhoto } from "./logic/scan";
 import { spawnCreature, catchZoneRatio, isUnknownScan, type Encounter } from "./logic/spawn";
 import {
@@ -20,11 +21,12 @@ import {
 import { addCatch, loadAlbum, progressText, type OwnedEntry } from "./logic/album";
 import { creatureSrc } from "./ui/creatureView";
 import "../../minigame/src/niuMaLasso.js";
+import { loadScene, playScene, previewPhoto, type PhotoScene } from "./photoScene";
 
 type Screen =
   | { id: "home" }
   | { id: "scan" }
-  | { id: "recognizing"; photo: Blob }
+  | { id: "recognizing"; controller: AbortController }
   | { id: "unknown" }
   | { id: "error"; message: string }
   | { id: "encounter"; encounter: Encounter }
@@ -34,13 +36,25 @@ type Screen =
   | { id: "album"; series: Series }
   | { id: "detail"; creatureId: string };
 
-const PRIVACY_KEY = "baos_privacy_ok_v1";
+const PRIVACY_KEY = "baos_privacy_ok_v2";
 const root = document.getElementById("screen")!;
 
 let screen: Screen = { id: "home" };
 let albumSeries: Series = "地铁";
 
+// The photo is ephemeral, never part of an Encounter or an album record.
+let photoUrl = "";
+let scene: PhotoScene | null = null;
+let stopSearch: (() => void) | undefined;
 function go(next: Screen) {
+  if (screen.id === "recognizing") screen.controller.abort();
+  stopSearch?.();
+  stopSearch = undefined;
+  if (photoUrl && !["recognizing", "encounter", "catch", "success", "flee"].includes(next.id)) {
+    scene = null;
+    URL.revokeObjectURL(photoUrl);
+    photoUrl = "";
+  }
   screen = next;
   render();
 }
@@ -78,8 +92,8 @@ function renderPrivacyIfNeeded(): boolean {
   const backdrop = el(`<div class="modal-backdrop"><div class="modal">
     <h2>隐私说明</h2>
     <p class="muted" style="margin:10px 0 16px;line-height:1.6">
-      「宝的梦」需要使用摄像头拍照，仅用于识别当前环境（地铁 / 办公室 / 家 / 马路）。
-      识别完成后不会保存照片。照片会发送到识别服务判断环境；如果照片里有人脸，只看周围环境，不分析人脸。
+      照片会上传用于识别环境，不分析人脸。本地识别后端只在内存中处理照片，本机临时展示本轮照片。
+      只有主动选择保存或分享合影时，合影才会保存或分享。
     </p>
     <button class="btn" id="privacy-ok">同意并继续</button>
   </div></div>`);
@@ -143,7 +157,7 @@ function renderScan() {
       <button class="btn secondary" id="btn-album">从相册选一张</button>
       <input type="file" accept="image/*" capture="environment" id="file-camera" hidden />
       <input type="file" accept="image/*" id="file-album" hidden />
-      <p class="muted" style="text-align:center">今日剩余扫描 ${remainingScans()} 次 · 照片仅用于识别，识别后不保存</p>
+      <p class="muted" style="text-align:center">今日剩余扫描 ${remainingScans()} 次 · 照片用于识别和本轮展示</p>
     </div>
   </div>`);
   root.appendChild(node);
@@ -155,9 +169,10 @@ function renderScan() {
   const onPick = (input: HTMLInputElement) => {
     const file = input.files?.[0];
     input.value = "";
-    if (!file) return;
+    if (!file || !node.isConnected || screen.id !== "scan") return;
     startRecognize(file);
   };
+  node.addEventListener("click", unlock, {once:true});
   cam.addEventListener("change", () => onPick(cam));
   alb.addEventListener("change", () => onPick(alb));
 }
@@ -169,13 +184,15 @@ function startRecognize(photo: Blob) {
     return;
   }
   // 识别成功（含 unknown）后才扣次数；失败 / 超时不扣
-  go({ id: "recognizing", photo });
+  photoUrl = URL.createObjectURL(photo);
+  const request = { id: "recognizing", controller: new AbortController() } as const;
+  go(request);
+  void runRecognize(photo, request);
 }
 
-async function runRecognize(photo: Blob) {
-  const outcome = await recognizePhoto(photo);
-  // 识别完成，丢弃照片引用
-  if (screen.id !== "recognizing") return;
+async function runRecognize(photo: Blob, request: Extract<Screen, { id: "recognizing" }>) {
+  const outcome = await recognizePhoto(photo, request.controller.signal);
+  if (screen !== request) return;
   if (!outcome.ok) {
     go({ id: "error", message: outcome.message });
     return;
@@ -192,21 +209,25 @@ async function runRecognize(photo: Blob) {
     return;
   }
   go({ id: "encounter", encounter });
+  const current = screen;
+  const ready = await loadScene(photoUrl, encounter.creature.id, encounter.anchors);
+  if (screen !== current) return;
+  scene = ready;
+  if (scene) renderSearch(encounter, scene);
+  else renderEncounter(encounter, true);
 }
 
 function renderRecognizing() {
   if (screen.id !== "recognizing") return;
-  const photo = screen.photo;
-  root.innerHTML = "";
-  root.appendChild(
-    el(`<div class="hero">
-      <img class="spot" src="/doodle/camera.jpg" alt="" />
-      <div class="spinner"></div>
-      <h2>识别中…</h2>
-      <p class="muted">AI 正在看这是哪</p>
-    </div>`),
-  );
-  void runRecognize(photo);
+  const panel = el(`<div class="hero">
+    <button class="back" id="cancel-scan">← 返回</button>
+    <div class="photo-scan"><img alt="本次照片" /></div>
+    <h2>识别中…</h2>
+    <p class="muted">附近好像有什么东西……</p>
+  </div>`);
+  panel.querySelector("img")!.src = photoUrl;
+  panel.querySelector("button")!.onclick = () => go({ id: "scan" });
+  root.replaceChildren(panel);
 }
 
 function renderError(message: string) {
@@ -234,13 +255,41 @@ function renderUnknown() {
     <button class="btn secondary" id="home">回首页</button>
   </div>`);
   root.appendChild(node);
-  // unknown 不扣次数：已在 startRecognize 扣过了。策划：无法判断应提示重拍；PRD 说超时不扣，unknown 是否退回次数未写死。这里退回 1 次更友好——但会破坏「已扣」语义。
-  // 按策划「没有场景可以刷怪」重拍；次数已扣。保持已扣。
   node.querySelector("#retry")!.addEventListener("click", () => go({ id: "scan" }));
   node.querySelector("#home")!.addEventListener("click", () => go({ id: "home" }));
 }
 
-function renderEncounter(encounter: Encounter) {
+function renderSearch(encounter: Encounter, active: PhotoScene) {
+  const panel = el(`<div class="hero">
+    <button class="back">← 返回</button>
+    <canvas class="search-photo" id="catch" tabindex="0" role="button" aria-label="找到宝贝，点一下"></canvas>
+    <h2>找到它，点一下！</h2>
+    <p class="muted">仔细看看照片里藏着谁</p>
+  </div>`);
+  if (active.paper) {
+    panel.classList.add("paper-search");
+    panel.querySelector("canvas")!.setAttribute("aria-label","点一下照片里的裂口");
+    panel.querySelector("h2")!.textContent = "咦？什么东西在动？";
+    panel.querySelector("p")!.textContent = "点一下裂口，或者等它自己钻出来";
+  }
+  panel.querySelector("button")!.onclick = () => go({ id: "scan" });
+  root.replaceChildren(panel);
+  stopSearch = playScene(panel, active, () => {
+    BaosScene.select(active, performance.now());
+    go({ id: "catch", encounter });
+  }, () => {
+    stopSearch?.();
+    scene = null;
+    renderEncounter(encounter, true);
+  });
+}
+
+function renderEncounter(encounter: Encounter, fallback = false) {
+  if (!fallback) {
+    const heading = root.querySelector("h2");
+    if (heading) heading.textContent = "发现宝贝了！";
+    return;
+  }
   const c = encounter.creature;
   root.innerHTML = "";
   const node = el(`<div>
@@ -321,6 +370,49 @@ function renderCatch(encounter: Encounter) {
     <button class="btn" id="stop">停下！</button>
   </div>`);
   root.appendChild(node);
+  let entering = false;
+  if (scene) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 600;
+    canvas.height = 520;
+    canvas.className = "creature-art";
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      node.querySelector("img")!.replaceWith(canvas);
+      const active = scene;
+      const paper = !!active.paper;
+      if (paper) {
+        entering = active.jumpAt !== null;
+        node.classList.add("paper-catch");
+        node.classList.toggle("entering",entering);
+        canvas.className = "search-photo";
+        const skip = el('<button class="back skip-pop">跳过动画</button>');
+        skip.onclick = () => BaosScene.finishPaper(active);
+        node.querySelector(".topbar")!.appendChild(skip);
+        node.querySelector(".hero p")!.textContent = "「都下班了，怎么还能碰到我？」";
+        const pause = () => { if(document.hidden) BaosScene.pause(active,performance.now()); };
+        document.addEventListener("visibilitychange",pause);
+        stopSearch = () => document.removeEventListener("visibilitychange",pause);
+      }
+      const draw = (now: number) => {
+        if (!canvas.isConnected || scene !== active) return;
+        if (document.hidden) { requestAnimationFrame(draw); return; }
+        if (paper) {
+          const w = Math.round(canvas.clientWidth * (devicePixelRatio||1));
+          const h = Math.round(canvas.clientHeight * (devicePixelRatio||1));
+          if (w && h && (canvas.width!==w || canvas.height!==h)) {canvas.width=w;canvas.height=h;}
+        }
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        BaosScene.reveal(ctx,active,{x:0,y:0,w:canvas.width,h:canvas.height},now);
+        if (entering && active.jumpAt === null) {
+          entering = false;
+          node.classList.remove("entering");
+        }
+        if (active.jumpAt !== null || (paper && !active.paper?.reduced)) requestAnimationFrame(draw);
+      };
+      draw(performance.now());
+    }
+  }
   const zone = node.querySelector("#zone") as HTMLElement;
   const ptr = node.querySelector("#ptr") as HTMLElement;
   zone.style.left = zoneStart * 100 + "%";
@@ -331,9 +423,14 @@ function renderCatch(encounter: Encounter) {
   const speed = 0.55 + (1 - ratio) * 0.35; // 越稀有略快
   let stopped = false;
   let last = performance.now();
+  let startAt = last + (scene ? (scene.jumpAt !== null ? 420 : 260) : 0);
+  let armed = false;
 
   const tick = (now: number) => {
-    if (stopped) return;
+    if (stopped || !node.isConnected) return;
+    if (entering) startAt = now+210;
+    if (now < startAt) { last = now; requestAnimationFrame(tick); return; }
+    if (pos > 0) armed = true;
     const dt = Math.min(32, now - last) / 1000;
     last = now;
     pos += dir * speed * dt;
@@ -350,7 +447,7 @@ function renderCatch(encounter: Encounter) {
   requestAnimationFrame(tick);
 
   const stop = () => {
-    if (stopped) return;
+    if (stopped || !armed || entering) return;
     stopped = true;
     const hit = pos >= zoneStart && pos <= zoneStart + ratio;
     if (hit) {
@@ -362,10 +459,11 @@ function renderCatch(encounter: Encounter) {
       showCatchResult({ id: "flee", encounter });
     }
   };
-  node.querySelector("#stop")!.addEventListener("click", stop);
+  node.querySelector("#stop")!.addEventListener("click", e => {
+    if ((e as MouseEvent).detail === 0) stop();
+  });
   node.addEventListener("pointerdown", (e) => {
-    const t = e.target as HTMLElement;
-    if (t.closest("button")) return;
+    if (!e.isPrimary) return;
     stop();
   });
 }
@@ -382,7 +480,10 @@ function renderSuccess(encounter: Encounter, entry: OwnedEntry, isNew: boolean) 
       <p class="flavor">「${c.flavorText}」</p>
       <p class="muted">${c.no} · ${c.series} · ${sceneDisplayLabel(encounter.scene)}</p>
     </div>
-    <button class="btn secondary" id="share">晒一下</button>
+    <div class="row">
+      <button class="btn secondary" id="share">晒一下</button>
+      ${scene ? '<button class="btn pink" id="memo">查看合影</button>' : ""}
+    </div>
     <div class="row" style="margin-top:10px">
       <button class="btn secondary" id="again">再扫一次</button>
       <button class="btn" id="album">去百宝册</button>
@@ -392,6 +493,9 @@ function renderSuccess(encounter: Encounter, entry: OwnedEntry, isNew: boolean) 
   root.appendChild(node);
   node.querySelector("#share")!.addEventListener("click", () => {
     showNote("晒一下", `我在${sceneDisplayLabel(encounter.scene)}抓到了 ${c.rarity} ${c.name}！\n浏览器版仅供预览。`, c);
+  });
+  node.querySelector("#memo")?.addEventListener("click", () => {
+    if (scene) previewPhoto(scene, c.flavorText);
   });
   node.querySelector("#again")!.addEventListener("click", () => go({ id: "scan" }));
   node.querySelector("#album")!.addEventListener("click", () =>

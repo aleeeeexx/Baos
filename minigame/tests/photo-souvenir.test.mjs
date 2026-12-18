@@ -1,0 +1,77 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import scene from "../src/photoScene.js";
+import { bootGame } from "./mock-game.mjs";
+
+async function setup() {
+  const {g,wx,store} = bootGame();
+  const photo={width:2400,height:1200}, sticker={width:250,height:250};
+  g.recognizer = () => ({ok:true,result:{environment:"地铁"}});
+  g.startRecognize({tempFilePath:"wxfile://photo"},"album");
+  await new Promise(r=>setImmediate(r));
+  g.scene=scene.create(photo,sticker,()=>0.5);
+  g.render();
+  g.onAction("found");
+  g.catch.armed = true;
+  g.catch.pos = 0.5;
+  g.stopCatch();
+  const pending=[], saves=[], sends=[];
+  g.createOffscreenCanvas = () => ({getContext:()=>g.ctx,toTempFilePath:opts=>pending.push(opts)});
+  wx.saveImageToPhotosAlbum = o => { saves.push(o.filePath); o.fail({errMsg:"auth deny"}); };
+  wx.shareAppMessage = o => sends.push(o.imageUrl);
+  return {g,wx,photo,sticker,store,pending,saves,sends};
+}
+test("合影按原位置合成，仅含照片、角色和可选文案", async () => {
+  const {g,photo,sticker}=await setup();
+  const draws=[];
+  const ctx={drawImage:(...args)=>draws.push(args),fillRect(){},fillText:text=>draws.push(text)};
+  const c=scene.compose({getContext:()=>ctx},g.scene,"工位");
+  assert.equal(c.width,1440);
+  assert.ok(c.height>720);
+  assert.equal(draws[0][0],photo);
+  assert.equal(draws[1][0],sticker);
+  assert.equal(draws[1][1]+draws[1][3],1440);
+  assert.equal(draws[1][2]+draws[1][4],720);
+  assert.equal(draws[2],"工位");
+});
+test("默认分享不带实景，合影需主动发送，拒权和取消不影响收录", async () => {
+  const {g,wx,pending,saves,sends,store}=await setup();
+  const success=g.screen;
+  assert.equal(success.id,"success");
+  let menu;
+  wx.onShareAppMessage=cb=>{menu=cb;};
+  g.setupShare();
+  g.onAction("souvenir");
+  g.onAction("caption");
+  pending[0].success({tempFilePath:"wxfile://stale"});
+  assert.equal(g.screen.path,"");
+  pending[1].success({tempFilePath:"wxfile://memo"});
+  assert.equal(menu().imageUrl,"share-logo.jpg");
+  assert.equal(g.shareCardFilePath(),"");
+  assert.deepEqual(sends,[]);
+  g.onAction("send-memo");
+  assert.deepEqual(sends,["wxfile://memo"]);
+  g.onAction("save-memo");
+  assert.deepEqual(saves,["wxfile://memo"]);
+  assert.match(g.dialog.message,/未保存/);
+  g.onAction("dialog-ok");
+  g.onAction("back");
+  assert.equal(g.screen,success);
+  assert.equal(success.entry.count,1);
+  assert.doesNotMatch(JSON.stringify([...store]),/wxfile/);
+  g.onAction("souvenir");
+  g.onAction("back");
+  g.onAction("album");
+  pending[2].success({tempFilePath:"wxfile://late"});
+  assert.equal(g.screen.id,"album");
+  assert.equal(g.scene,null);
+  assert.equal(g.services.remainingScans(),4);
+});
+test("合成失败后仍可返回结算", async () => {
+  const {g}=await setup();
+  g.createOffscreenCanvas=()=>null;
+  g.onAction("souvenir");
+  assert.match(g.screen.message,/无法生成/);
+  g.onAction("back");
+  assert.equal(g.screen.entry.count,1);
+});

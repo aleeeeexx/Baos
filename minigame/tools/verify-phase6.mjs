@@ -459,7 +459,7 @@ try {
   }
 
   // ================= 2. 失败路径 =================
-  await freshBoot({ baos_privacy_ok_v1: "1" });
+  await freshBoot({ baos_privacy_ok_v2: "1" });
   await tap("scan");
   await setPlan({ kind: "fail", reason: "network", message: "网络连接失败", delay: 100 });
   await tap("camera");
@@ -520,12 +520,12 @@ try {
   await shot("15-read-fail-privacy");
   await tap("privacy-ok", true);
   s = await state();
-  check("读取失败期间同意隐私：本次运行不再显示，存储里还没有写入同意", !s.privacy && !s.store.baos_privacy_ok_v1, { privacy: s.privacy, store: s.store });
+  check("读取失败期间同意隐私：本次运行不再显示，存储里还没有写入同意", !s.privacy && !s.store.baos_privacy_ok_v2, { privacy: s.privacy, store: s.store });
   await setFailReads(false);
   await sleep(1200); // 等动画 / 重绘触发恢复后的补写
   await page.evaluate(() => window.__BAOS_GAME__.render());
   s = await state();
-  check("读取恢复后：隐私同意补写回存储", s.store.baos_privacy_ok_v1 === "1", s.store);
+  check("读取恢复后：隐私同意补写回存储", s.store.baos_privacy_ok_v2 === "1", s.store);
   check("读取恢复后：原来的当日次数和百宝册载入（剩余 3，牛马 ×2）", s.remaining === 3 && s.album["niu-ma"] && s.album["niu-ma"].count === 2, { remaining: s.remaining, album: s.album });
   check("读取恢复后：提示条「存储读取失败」消失", !s.storageStatus.degraded && !s.notice, { status: s.storageStatus, notice: s.notice });
   check("读取恢复后：不再显示隐私说明", !s.privacy);
@@ -535,7 +535,7 @@ try {
   check("恢复后重新进入：不再显示隐私说明，次数和百宝册仍在", !s.privacy && s.remaining === 3 && s.album["niu-ma"].count === 2, { privacy: s.privacy, remaining: s.remaining });
 
   // ================= 4. 已读到过数据后读取再次失败 =================
-  await freshBoot({ ...savedStore, baos_privacy_ok_v1: "1" });
+  await freshBoot({ ...savedStore, baos_privacy_ok_v2: "1" });
   await setFailReads(true);
   await scanAndCatch("subway");
   await tap("home");
@@ -546,7 +546,7 @@ try {
   await setFailReads(false);
 
   // ================= 5. 读取失败期间多用次数，恢复后 =================
-  await freshBoot({ ...savedStore, baos_daily_v1: JSON.stringify({ date: dailyDate(), scansUsed: 4, adGranted: 0, freeRetryUsed: 0, adRetryUsed: 0 }), baos_privacy_ok_v1: "1" });
+  await freshBoot({ ...savedStore, baos_daily_v1: JSON.stringify({ date: dailyDate(), scansUsed: 4, adGranted: 0, freeRetryUsed: 0, adRetryUsed: 0 }), baos_privacy_ok_v2: "1" });
   await setFailReads(true);
   await reenter();
   if ((await state()).privacy) await tap("privacy-ok", true);
@@ -602,7 +602,7 @@ try {
   };
 
   // 6a. 启动时读取失败：隐私说明和提示条都在；恢复后不操作，二者应自动消失
-  await freshBoot({ ...savedStore, baos_privacy_ok_v1: "1" });
+  await freshBoot({ ...savedStore, baos_privacy_ok_v2: "1" });
   await setFailReads(true);
   await reenter();
   let d = await drawn();
@@ -612,11 +612,11 @@ try {
   d = await waitUntil(async () => { const x = await drawn(); x.ok = !x.noticeDrawn && !x.readFailDrawn && !x.privacyDrawn; return x; });
   check("自动消失 1：读取恢复后不点击、不主动重绘，提示条自动从画布上消失", !d.noticeDrawn && !d.readFailDrawn, d);
   check("自动消失 1：读取恢复后不点击、不主动重绘，已同意过的隐私说明自动消失", !d.privacyDrawn, d);
-  check("自动消失 1：恢复后原来保存的次数和百宝册没有被覆盖", JSON.parse(d.store.baos_daily_v1).scansUsed === 2 && JSON.parse(d.store.baos_album_v1)["niu-ma"].count === 2 && d.store.baos_privacy_ok_v1 === "1", d.store);
+  check("自动消失 1：恢复后原来保存的次数和百宝册没有被覆盖", JSON.parse(d.store.baos_daily_v1).scansUsed === 2 && JSON.parse(d.store.baos_album_v1)["niu-ma"].count === 2 && d.store.baos_privacy_ok_v2 === "1", d.store);
   await shot("20-auto-startup-recovered");
 
   // 6b. 已读到过数据，之后读取失败，写入没抛错但回读失败；恢复后提示条应自动消失
-  await freshBoot({ ...savedStore, baos_privacy_ok_v1: "1" });
+  await freshBoot({ ...savedStore, baos_privacy_ok_v2: "1" });
   await setFailReads(true);
   await tap("scan");
   await setPlan({ kind: "scene", scene: "unknown", delay: 80 });

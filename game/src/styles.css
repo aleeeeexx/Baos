@@ -189,3 +189,31 @@ button:active:not(:disabled) { transform: scale(.97) }
 @media (max-width: 365px) {
   .home #btn-album::before, #btn-limited::before { display: none }
 }
+
+.souvenir { max-height: 95vh; overflow-y: auto; }
+.souvenir img { width: 100%; max-height: 45vh; object-fit: contain; }
+.souvenir .btn { margin-top: 9px; text-align: center; color: inherit; text-decoration: none; }
+.souvenir [hidden] { display: none; }
+.souvenir [role="status"] { font-size: 14px; color: #942142; }
+.search-photo { display: block; width: 100%; height: 55vh; touch-action: none; cursor: pointer; }
+.paper-search, .paper-catch { justify-content: flex-start !important; gap: 8px !important; }
+.paper-search > .back, .paper-catch .topbar { height: 40px; flex: 0 0 40px; }
+.paper-catch .hero { justify-content: flex-start; gap: 6px; min-height: 0 !important; }
+.paper-catch .hero p { margin: auto 0; text-align: center; font: bold 17px var(--pen); }
+.paper-catch .search-photo, .paper-search .search-photo {
+  height: clamp(178px, min(54dvh, 460px), max(178px, 100dvh - 290px));
+  border-radius: 14px;
+}
+.paper-catch .skip-pop { display:none; }
+.paper-catch.entering .skip-pop { display:block; margin-left:auto; }
+.paper-catch.entering .topbar span, .paper-catch.entering .timing-wrap,
+.paper-catch.entering .hero p, .paper-catch.entering #stop { visibility:hidden; }
+.photo-scan { position: relative; width: 100%; overflow: hidden; }
+.photo-scan img { display: block; width: 100%; height: 55vh; object-fit: contain; }
+.photo-scan::after {
+  content: ""; position: absolute; inset: 0 0 auto; height: 3px;
+  background: #fff080; box-shadow: 0 0 8px #201f25;
+  animation: photo-sweep 1.6s ease-in-out infinite alternate;
+}
+@keyframes photo-sweep { to { top: calc(100% - 3px); } }
+@media (prefers-reduced-motion: reduce) { .photo-scan::after { animation: none; } }

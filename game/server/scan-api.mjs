@@ -2,7 +2,7 @@
  * 本地开发用识别后端（Vite 中间件）。
  *
  * POST /api/scan   body = 图片二进制（Content-Type: image/jpeg|png|webp），或 multipart/form-data 的 photo 字段
- *   成功：200 { environment, tags, objects, confidence, elapsedMs }
+ *   成功：200 { environment, tags, objects, confidence, anchors?, elapsedMs }
  *   失败：4xx/5xx { error, message }   —— 客户端据此提示重试，不扣次数
  * GET  /api/scan/health  { ok, keyConfigured, model }
  *
@@ -10,6 +10,7 @@
  * Key 只在 Node 进程里使用，不会进入前端代码或打包产物。
  * 照片只在内存中处理，识别结束后不落盘、不保存。
  */
+import anchors from "../../cloudfunctions/scan/anchors.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -99,7 +100,7 @@ function readBody(req) {
 }
 
 /** 校验模型输出：environment + tags；兼容旧 scene 字段 */
-export function parseModelOutput(text) {
+export function parseModelOutput(text, anchorsEnabled = false) {
   if (typeof text !== "string") return null;
   let raw = text.trim();
   const fence = String.fromCharCode(96).repeat(3);
@@ -150,7 +151,8 @@ export function parseModelOutput(text) {
   const low = environment.toLowerCase();
   if (low === "unknown" || environment === "无法判断") environment = "无法判断";
 
-  return { environment, tags, objects, confidence };
+  const result = { environment, tags, objects, confidence };
+  return anchorsEnabled ? anchors.withAnchors(result, obj.anchors) : result;
 }
 
 // 免费模型并发约 1：本地串行处理，避免并发触发限流
@@ -161,7 +163,8 @@ function enqueue(fn) {
   return run;
 }
 
-async function callModel(imageBuf, mime) {
+async function callModel(imageBuf, mime, signal) {
+  const anchorsEnabled = process.env.SCAN_ANCHORS === "1";
   const key = loadKey();
   if (!key) {
     return { status: 503, body: { error: "no_key", message: "后端未配置智谱 API Key" } };
@@ -173,7 +176,7 @@ async function callModel(imageBuf, mime) {
         role: "user",
         content: [
           { type: "image_url", image_url: { url: "data:" + mime + ";base64," + imageBuf.toString("base64") } },
-          { type: "text", text: PROMPT },
+          { type: "text", text: anchorsEnabled ? anchors.anchorPrompt(PROMPT) : PROMPT },
         ],
       },
     ],
@@ -181,14 +184,15 @@ async function callModel(imageBuf, mime) {
     temperature: 0.1,
   };
   const started = Date.now();
-  let res;
+  let res, text;
   try {
     res = await fetch(API_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
+      signal,
     });
+    text = await res.text();
   } catch (err) {
     const timeout = err && (err.name === "TimeoutError" || err.name === "AbortError");
     return {
@@ -200,7 +204,6 @@ async function callModel(imageBuf, mime) {
       },
     };
   }
-  const text = await res.text();
   const elapsedMs = Date.now() - started;
   if (!res.ok) {
     let code = "";
@@ -227,7 +230,7 @@ async function callModel(imageBuf, mime) {
     const c = data?.choices?.[0]?.message?.content;
     content = typeof c === "string" ? c : Array.isArray(c) ? c.map((p) => p?.text || "").join("") : "";
   } catch {}
-  const parsed = parseModelOutput(content);
+  const parsed = parseModelOutput(content, anchorsEnabled);
   if (!parsed) {
     return {
       status: 502,
@@ -278,9 +281,30 @@ async function handle(req, res) {
     sendJson(res, 400, { error: "bad_image", message: "请上传 JPEG / PNG / WebP 图片" });
     return;
   }
-  const result = await enqueue(() => callModel(image, mime));
-  image = null;
-  body = null;
+  if (res.destroyed) return;
+  const controller = new AbortController();
+  // Release queued photos on disconnect and abort any active model request.
+  const cancel = () => {
+    image = body = null;
+    controller.abort();
+  };
+  res.once("close", cancel);
+  let result;
+  try {
+    result = await enqueue(async () => {
+      if (controller.signal.aborted || res.destroyed) return;
+      const timer = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
+      try {
+        return await callModel(image, mime, controller.signal);
+      } finally {
+        clearTimeout(timer);
+      }
+    });
+  } finally {
+    res.off("close", cancel);
+    image = body = null;
+  }
+  if (!result || res.destroyed) return;
   // 只记录结果与耗时，不记录图片、不记录 Key
   const b = result.body;
   console.log(

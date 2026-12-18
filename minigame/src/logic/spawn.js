@@ -126,7 +126,7 @@ function spawnCreature(scan, rng) {
   var chosen = built.fallback ? pickFrom(pool, rng).creature : weightedPickByScore(pool, rng);
 
   var env = scanEnvironment(scan);
-  return {
+  var encounter = {
     encounterId: "enc_" + Date.now() + "_" + Math.floor(rng() * 1e6),
     creature: chosen,
     scene: env || attr.sceneDisplayLabel(scan.scene) || "",
@@ -134,6 +134,8 @@ function spawnCreature(scan, rng) {
     tags: built.tags,
     createdAt: Date.now(),
   };
+  if (scan.anchors && scan.anchors.length) encounter.anchors = scan.anchors;
+  return encounter;
 }
 
 function catchZoneRatio(rarity) {

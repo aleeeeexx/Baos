@@ -318,6 +318,7 @@ async function stopCatchWhen(inside) {
     if (r) {
       await page.evaluate(() => window.wx.__up(5, 5));
       await sleep(80);
+      if ((await state()).screen === "lasso") await tap("skip-lasso");
       return r;
     }
     await sleep(8);
@@ -432,7 +433,7 @@ try {
   s = await state();
   check("收录成功 → 去百宝册（打开该角色所在系列）", s.screen === "album", { screen: s.screen, series: s.series });
   check("百宝册总进度 1 / 21", s.texts.some((t) => t === "百宝册 1 / 21"), s.texts.filter((t) => /百宝册/.test(t)));
-  check("百宝册说明收集的是角色本身", s.texts.some((t) => /角色形象本身/.test(t)));
+  check("百宝册引导查看已收录角色的相遇地点", s.texts.includes("点开已收录的宝贝，看看第一次相遇的地方。"));
   const tabs = s.buttons.filter((b) => b.id.startsWith("tab:")).map((b) => b.label);
   check("百宝册按系列分页：地铁、办公室、居家、马路、每周限定", JSON.stringify(tabs) === JSON.stringify(["地铁", "办公室", "居家", "马路", "每周限定"]), tabs);
   await shot("10-album");
@@ -506,7 +507,7 @@ try {
   check("主流程期间无页面异常", pageErrors.length === 0 && (await state()).errors.length === 0, { pageErrors, errors: (await state()).errors });
 
   // ================= 失败路径 1：识别失败不扣次数 =================
-  await boot(SIZE, { baos_privacy_ok_v1: "1" });
+  await boot(SIZE, { baos_privacy_ok_v2: "1" });
   s = await state();
   check("已同意隐私后再次进入不显示隐私提示", s.screen === "home" && !s.privacy);
   await tap("scan");
@@ -585,7 +586,7 @@ try {
   check("失败路径期间无页面异常", pageErrors.length === 0 && s.errors.length === 0, { pageErrors, errors: s.errors });
 
   // ================= 次数用完：激励视频占位 =================
-  await boot(SIZE, { baos_privacy_ok_v1: "1", baos_daily_v1: dailyJson({ scansUsed: 5 }) });
+  await boot(SIZE, { baos_privacy_ok_v2: "1", baos_daily_v1: dailyJson({ scansUsed: 5 }) });
   s = await state();
   check("次数用完时首页扫描按钮变为「看视频 +1 次」", s.remaining === 0 && s.buttons.some((b) => b.id === "scan" && b.label === "看视频 +1 次"), s.buttons.map((b) => b.label));
   await tap("scan");
@@ -598,7 +599,7 @@ try {
   s = await state();
   check("广告加次后可进入扫描页", s.screen === "scan");
 
-  await boot(SIZE, { baos_privacy_ok_v1: "1", baos_daily_v1: dailyJson({ scansUsed: 10, adGranted: 5 }) });
+  await boot(SIZE, { baos_privacy_ok_v2: "1", baos_daily_v1: dailyJson({ scansUsed: 10, adGranted: 5 }) });
   await tap("scan");
   s = await state();
   check("广告加次到上限时提示上限，不崩溃", s.screen === "home" && !!s.dialog && /上限/.test(s.dialog), s.dialog);
@@ -606,7 +607,7 @@ try {
 
   // ================= 小屏尺寸：各页面按钮不越界 =================
   const small = { width: 320, height: 568, dpr: 2, safeTop: 24, safeBottom: 0 };
-  await boot(small, { baos_privacy_ok_v1: "1" });
+  await boot(small, { baos_privacy_ok_v2: "1" });
   const bounds = [];
   const record = async (name) => { const st = await state(); bounds.push({ name, ok: buttonsInBounds(st), screen: st.screen }); };
   await record("home");

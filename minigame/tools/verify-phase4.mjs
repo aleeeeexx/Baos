@@ -131,7 +131,7 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
   var main = document.getElementById("main");
   var created = 0;
   var handlers = { start: [], move: [], end: [], resize: [] };
-  var store = { baos_privacy_ok_v1: "1" };
+  var store = { baos_privacy_ok_v2: "1" };
   window.__store = store;
   window.canvas = main;
 
@@ -183,7 +183,7 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
       setTimeout(function () {
         if (plan.cancel) { o.fail({ errMsg: "chooseMedia:fail cancel" }); return; }
         makePhoto(plan.width, plan.height).then(function (blob) {
-          var p = "wxfile://tmp/photo-" + (++seq) + ".jpg";
+          var p = URL.createObjectURL(blob); // 让微信模拟路径也可由浏览器 Image 解码。
           files[p] = blob;
           o.success({ tempFiles: [{ tempFilePath: p, size: blob.size, width: plan.width, height: plan.height, fileType: "image" }], type: "image" });
         });
@@ -375,7 +375,17 @@ try {
   check("识别成功 → 相遇", s.screen === "encounter", { screen: s.screen, encounter: s.encounter, texts: s.texts });
   check("识别成功扣 1 次", s.remaining === before - 1, { before, now: s.remaining });
   check("相遇角色属于地铁场景", s.encounter && s.encounter.scene === "地铁", s.encounter);
+  check("识别后仍可使用本轮照片", await page.evaluate(() => !!window.__BAOS_GAME__.roundPhoto?.width));
+  check("照片内可点选并隐藏旧按钮", await page.evaluate(() => {
+    const buttons = window.__BAOS_GAME__.buttons;
+    return buttons.some(b => b.id === "found") && !buttons.some(b => b.id === "catch");
+  }));
   await shot("03-encounter");
+  await tap("found");
+  await page.evaluate(() => { window.wx.__down(10,10); window.wx.__up(10,10); });
+  check("点宝贝进入捕捉，转场连点不提前判定", (await state()).screen === "catch");
+  await page.waitForFunction(() => window.__BAOS_GAME__.catch?.armed, {timeout:3000});
+  await shot("03-catch");
   const dims1 = await fileDims();
   const compressed1 = Object.entries(dims1).filter(([k]) => k.includes("compressed"));
   check("3000×2000 照片被压缩为 1024×683（长边 1024）", compressed1.length === 1 && compressed1[0][1][0] === 1024 && compressed1[0][1][1] === 683, dims1);

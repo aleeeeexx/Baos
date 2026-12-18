@@ -46,11 +46,13 @@
 
   var doodle = require("./src/doodle");
   var lasso = require("./src/niuMaLasso");
+  var layout = require("./src/photoLayout");
+  var scenes = require("./src/photoScene");
   var COLORS = doodle.colors;
   var RARITY_COLORS = doodle.rarity;
   var FONT_FAMILY = doodle.font;
 
-  var PRIVACY_KEY = "baos_privacy_ok_v1";
+  var PRIVACY_KEY = "baos_privacy_ok_v2";
   var STORAGE_RECOVERY_INTERVAL_MS = 500; // 读取失败后重试读取存储的间隔
   var WEEKLY_REFRESH_INTERVAL_MS = 30 * 1000; // 首页 / 本周限定页倒计时的刷新间隔
 
@@ -206,11 +208,15 @@
   var defaultRecognizer = null;
   /** Phase 4 默认识别器：压缩照片后交给后端识别（Key 只在后端）。 */
   function getDefaultRecognizer() {
-    if (!defaultRecognizer) defaultRecognizer = recognizeMod.createRecognizer(getWx(), OPTIONS.scan);
+    if (!defaultRecognizer) {
+      defaultRecognizer = recognizeMod.createRecognizer(getWx(), Object.assign({}, OPTIONS.scan, {
+        alignPhoto: Array.isArray(OPTIONS.photoPlacement) && OPTIONS.photoPlacement.length > 0
+      }));
+    }
     return defaultRecognizer;
   }
-  function runDefaultRecognizer(photo, source) {
-    return getDefaultRecognizer()(photo, source);
+  function runDefaultRecognizer(photo, source, control) {
+    return getDefaultRecognizer()(photo, source, control);
   }
 
   /** Phase 4 默认取图：wx.chooseMedia 拍照 / 从相册选择。 */
@@ -247,6 +253,12 @@
     this.adsOptions = (OPTIONS.ads && typeof OPTIONS.ads === "object") ? OPTIONS.ads : {};
     this.images = {};
     this.recognizeToken = 0;
+    this.scanControl = null;
+    this.sceneWait = null;
+    this.roundPhoto = null;
+    this.pendingPicker = null;
+    this.scene = null;
+    this.hidden = false;
     this.animRunning = false;
     this.adWatching = false;
     this.shareCard = null; // 当前「晒一下」页的分享图：{ key, status: "pending"|"ready"|"failed", canvas, path, dataUrl, content, reason }
@@ -280,6 +292,8 @@
         // 在「晒一下」页且分享图已导出为文件时，右上角转发 / 朋友圈也带上分享图
         var cardPath = self.shareCardFilePath();
         if (cardPath) info.imageUrl = cardPath;
+        // Never let a default menu share use a screenshot of the player's photo.
+        else if (self.scene || self.roundPhoto || self.screen.id === "recognizing") info.imageUrl = "share-logo.jpg";
         return info;
       },
     });
@@ -324,9 +338,10 @@
     var self = this;
     if (this.adWatching) return;
     this.adWatching = true;
+    var origin = this.screen;
     adsMod.watchRewardedVideo(getWx(), this.adsOptions, function (result) {
       self.adWatching = false;
-      callback(result);
+      if (self.screen === origin) callback(result);
     });
   };
 
@@ -361,6 +376,7 @@
       };
       img.onerror = function () {
         img.__failed = true;
+        if (self.sceneWait) self.render();
         if (self.screen.id === "share" && self.screen.creature.id === key) self.prepareShareCard(true);
       };
       self.images[key] = img;
@@ -418,10 +434,22 @@
       });
     }
     // Phase 5：回到前台时重绘，首页 / 扫描页重新读取每日次数（跨北京时间日期后会重置）
+    if (typeof wx.onHide === "function") wx.onHide(function () {
+      if (!self.hidden && self.screen.id === "lasso") self.screen.pausedAt = nowMs();
+      self.hidden = true;
+      self.touch = null;
+      scenes.pause(self.scene, nowMs());
+    });
     if (typeof wx.onShow === "function") {
       wx.onShow(function () {
+        if (self.screen.id === "lasso" && self.screen.pausedAt != null) {
+          self.screen.start += nowMs() - self.screen.pausedAt;
+          delete self.screen.pausedAt;
+        }
+        self.hidden = false;
         try {
           self.render();
+          self.ensureAnimation();
         } catch (e) {
           if (typeof console !== "undefined") console.warn("onShow render error", e);
         }
@@ -448,6 +476,7 @@
    * 捕捉页例外：与浏览器版 pointerdown 一样，按下即停。
    */
   Game.prototype.onTouchStart = function (e) {
+    if (this.hidden || (e.touches && e.touches.length > 1)) { this.touch = null; return; }
     var p = this.pointOf(e, false);
     if (!p) return;
     this.touch = { x0: p.x, y0: p.y, x: p.x, y: p.y, moved: false, scroll0: this.scrollY };
@@ -709,6 +738,20 @@
   // ---------------- 导航与流程（对照 main.ts） ----------------
 
   Game.prototype.go = function (next) {
+    this.pendingPicker = null;
+    if (this.scanControl) {
+      this.scanControl.cancel();
+      this.scanControl = null;
+    }
+    if (this.sceneWait) {
+      clearTimeout(this.sceneWait.timer);
+      this.sceneWait = null;
+    }
+    if (["recognizing", "encounter", "catch", "lasso", "success", "flee", "share", "souvenir"].indexOf(next.id) < 0) {
+      this.scene = null;
+      if (this.roundPhoto) this.roundPhoto.onload = this.roundPhoto.onerror = null;
+      this.roundPhoto = null;
+    }
     if (this.screen.id === "catch" && next.id !== "catch") this.catch = null;
     if (this.screen.id === "lasso") this.touch = null;
     this.screen = next;
@@ -777,14 +820,30 @@
         this.go({ id: "album", series: "每周限定" });
         return;
       case "back":
-        if (s.id === "scan") this.go({ id: "home" });
+        if (s.id === "recognizing" || s.id === "encounter") this.go({ id: "scan" });
+        else if (s.id === "scan") this.go({ id: "home" });
         else if (s.id === "album") this.go({ id: "home" });
         else if (s.id === "limited") this.go({ id: "home" });
         else if (s.id === "detail") {
           var dc = data.getCreature(s.creatureId);
           this.go({ id: "album", series: dc ? dc.series : this.albumSeries });
-        } else if (s.id === "share") {
+        } else if (s.id === "share" || s.id === "souvenir") {
           this.go(s.from || { id: "home" });
+        }
+        return;
+      case "skip-pop":
+        if (s.id === "catch" && this.scene && this.scene.paper && this.scene.jumpAt !== null) {
+          scenes.finishPaper(this.scene);
+          this.catch.readyAt = nowMs() + 210;
+          this.render();
+        }
+        return;
+      case "found":
+        if (s.id === "encounter" && this.scene && !this.scene.selected) {
+          // A held touch from the hunt must not become a skip or a catch on release.
+          this.touch = null;
+          scenes.select(this.scene, nowMs());
+          this.go({ id: "catch", encounter: s.encounter });
         }
         return;
       case "camera":
@@ -825,6 +884,33 @@
       case "stop":
         this.stopCatch();
         return;
+      case "souvenir":
+        if (!this.scene || s.id !== "success") return;
+        this.go({ id: "souvenir", from: s, version: 0, caption: false, saving: false });
+        this.prepareSouvenir(this.screen);
+        return;
+      case "caption":
+        if (s.id !== "souvenir" || s.saving) return;
+        s.caption = !s.caption;
+        this.prepareSouvenir(s);
+        return;
+      case "save-memo":
+        if (s.id !== "souvenir" || !s.path || s.saving) return;
+        s.saving = true;
+        this.render();
+        shareMod.saveImageToAlbum(getWx(), s.path, function (r) {
+          if (self.screen !== s) return;
+          s.saving = false;
+          self.showDialog(r.ok ? "合影已保存" : "未保存合影，可以重新尝试");
+        });
+        return;
+      case "send-memo":
+        if (s.id !== "souvenir" || !s.path || s.saving) return;
+        var sent = shareMod.shareAppMessage(getWx(), {
+          title: "我抓到了" + s.from.encounter.creature.name + "！", imageUrl: s.path
+        });
+        if (!sent.ok) this.showDialog("暂时无法分享，可以保存图片");
+        return;
       case "share": {
         // 结算页 / 详情页「晒一下」：进入「晒一下」页并生成分享图
         this.openSharePage();
@@ -862,18 +948,41 @@
   /** 扫描页：拍照 / 从相册选择 */
   Game.prototype.pickPhoto = function (source) {
     var self = this;
-    var called = false;
+    if (this.pendingPicker || this.screen.id !== "scan") return;
+    var ticket = this.pendingPicker = {};
     function done(photo) {
-      if (called) return;
-      called = true;
-      if (self.screen.id !== "scan") return;
-      if (!photo) return; // 取消
+      if (self.pendingPicker !== ticket) return;
+      self.pendingPicker = null;
+      if (!photo) return;
       self.startRecognize(photo, source);
     }
     try {
       this.picker(source, done);
     } catch (e) {
-      if (typeof console !== "undefined") console.warn("取图失败", e);
+      done(null);
+    }
+  };
+
+  // Hold only the local display image for this round. Never store it on the creature.
+  Game.prototype.loadRoundPhoto = function (photo) {
+    var path = typeof photo === "string" ? photo : photo && (photo.tempFilePath || photo.path);
+    if (!path) return;
+    try {
+      var image = createImageObj();
+      if (!image) return;
+      this.roundPhoto = image;
+      var self = this;
+      image.onload = function () {
+        if (self.roundPhoto === image) self.render();
+      };
+      image.onerror = function () {
+        if (self.roundPhoto !== image) return;
+        self.roundPhoto = null;
+        if (self.sceneWait) self.render();
+      };
+      image.src = path;
+    } catch (e) {
+      this.roundPhoto = null;
     }
   };
 
@@ -889,6 +998,7 @@
     this.recognizeToken += 1;
     var token = this.recognizeToken;
     this.go({ id: "recognizing", source: source });
+    this.loadRoundPhoto(photo);
     this.runRecognize(photo, source, token);
   };
 
@@ -896,7 +1006,8 @@
     var self = this;
     var p;
     try {
-      p = this.recognizer(photo, source);
+      this.scanControl = recognizeMod.createScanControl();
+      p = this.recognizer(photo, source, this.scanControl);
     } catch (e) {
       p = { ok: false, reason: "server", message: "识别服务暂时不可用" };
     }
@@ -913,6 +1024,7 @@
   /** 对应 main.ts runRecognize，扣次数与去向由 Phase 2 的 handleRecognizeOutcome 决定 */
   Game.prototype.finishRecognize = function (outcome, token) {
     if (token !== this.recognizeToken) return;
+    this.scanControl = null;
     var still = this.screen.id === "recognizing";
     var handled;
     try {
@@ -929,7 +1041,44 @@
       this.go({ id: "unknown" });
       return;
     }
-    this.go({ id: "encounter", encounter: handled.encounter });
+    this.scene = null;
+    this.go({ id: "encounter", encounter: handled.encounter, prepare: true });
+  };
+
+  // Wait for both the local image and the two embedded layers. Never re-roll
+  // the encounter or consume another scan while waiting for decoding.
+  Game.prototype.prepareScene = function (enc) {
+    var self = this;
+    var id = enc.creature.id;
+    var layers = [this.roundPhoto, this.images[id], this.images["locked/" + id]];
+    var failed = layers.some(function (img) { return !img || img.__failed; });
+    var ready = !failed && layers.every(function (img) { return img.width > 0 && img.height > 0; });
+    if (!failed && !ready && !this.sceneWait) {
+      var wait = this.sceneWait = { expired: false };
+      wait.timer = setTimeout(function () {
+        if (self.sceneWait !== wait) return;
+        wait.expired = true;
+        self.render();
+      }, 2000);
+    }
+    if (!failed && !ready && !this.sceneWait.expired) return false;
+    if (this.sceneWait) clearTimeout(this.sceneWait.timer);
+    this.sceneWait = null;
+    delete this.screen.prepare;
+    if (ready) {
+      try {
+        var wx = getWx();
+        var surface = wx.createOffscreenCanvas
+          ? wx.createOffscreenCanvas({type: "2d", width: 268, height: 268})
+          : wx.createCanvas();
+        this.scene = scenes.create(this.roundPhoto, layout.sticker(surface, this.images[id], this.images["locked/" + id]),
+          Math.random, id, !!OPTIONS.reducedMotion, enc.anchors, OPTIONS.photoPlacement);
+        scenes.enablePaper(this.scene, !!OPTIONS.reducedMotion, function (cue) {
+          if (cue === "land" && wx.vibrateShort) wx.vibrateShort({ type: "light" });
+        });
+      } catch (e) { this.scene = null; }
+    }
+    return true;
   };
 
   // ---------------- 捕捉 ----------------
@@ -945,13 +1094,15 @@
       speed: 0.55 + (1 - ratio) * 0.35, // 越稀有略快（与浏览器版一致）
       stopped: false,
       last: nowMs(),
+      readyAt: nowMs() + (this.scene ? (this.scene.jumpAt !== null ? 420 : 260) : 0),
+      armed: !this.scene,
       resolved: false,
     };
   };
 
   Game.prototype.stopCatch = function () {
     var c = this.catch;
-    if (!c || c.stopped || this.screen.id !== "catch") return;
+    if (!c || !c.armed || c.stopped || this.screen.id !== "catch") return;
     c.stopped = true;
     var enc = c.encounter;
     var cr = enc.creature;
@@ -973,7 +1124,9 @@
   };
 
   Game.prototype.needsAnimation = function () {
-    return this.screen.id === "lasso" || this.screen.id === "recognizing" ||
+    if (this.hidden) return false;
+    return (this.screen.id === "encounter" && !!this.scene) ||
+      this.screen.id === "lasso" || this.screen.id === "recognizing" ||
       (this.screen.id === "catch" && this.catch && !this.catch.stopped);
   };
 
@@ -987,9 +1140,15 @@
         return;
       }
       try {
+        if (self.screen.id === "encounter" && self.scene && self.scene.paper && self.scene.paper.ready) {
+          self.onAction("found");
+        }
         if (self.screen.id === "catch" && self.catch && !self.catch.stopped) {
           var c = self.catch;
-          var now = typeof t === "number" ? t : nowMs();
+          var now = nowMs();
+          if (self.scene && self.scene.paper && self.scene.jumpAt !== null) c.readyAt = now + 210;
+          if (now < c.readyAt) { c.last = now; self.render(); raf(loop); return; }
+          if (c.pos > 0) c.armed = true;
           var dt = Math.min(32, Math.max(0, now - c.last)) / 1000;
           c.last = now;
           c.pos += c.dir * c.speed * dt;
@@ -1460,8 +1619,9 @@
     var mx = 16;
     var mw = W - mx * 2;
     var body =
-      "「宝的梦」需要使用摄像头拍照，仅用于识别当前环境（地铁 / 办公室 / 家 / 马路）。" +
-      "识别完成后不会保存照片。照片会发送到识别服务判断环境；如果照片里有人脸，只看周围环境，不分析人脸。";
+      "照片会上传用于识别环境，不分析人脸。本机临时展示本轮照片。" +
+      "使用云存储时，识别后会尝试删除临时照片，删除失败可能短暂留存。" +
+      "只有主动选择保存或分享合影时，合影才会保存或分享。";
     setFont(ctx, 13, false);
     var lines = wrapText(ctx, body, mw - pad * 2);
     var lineH = 21;
@@ -1515,28 +1675,36 @@
     var by = frameTop + frameH + 14;
     this.drawButton("camera", "拍照", inner, by, innerW, 54, "primary");
     this.drawButton("pick-album", "从相册选一张", inner, by + 64, innerW, 50, "secondary");
-    this.text("今日剩余扫描 " + this.refreshRemainingScans() + " 次 · 照片仅用于识别，识别后不保存", W / 2, by + 64 + 50 + 20, 12, COLORS.muted);
+    this.text("今日剩余扫描 " + this.refreshRemainingScans() + " 次 · 照片用于识别和本轮展示", W / 2, by + 64 + 50 + 20, 12, COLORS.muted);
   };
 
   Game.prototype.renderRecognizing = function () {
     var ctx = this.ctx;
     var W = DESIGN_WIDTH;
     var H = this.designHeight;
-    var cy = H / 2 - 40;
+    var top = Math.max(92, H * 0.16);
+    var height = H * 0.55;
+    this.drawButton("back", "返回", 16, top - 52, 76, 40, "secondary");
     ctx.save();
-    ctx.lineWidth = 4;
-    doodle.fit(ctx, this.images.camera, W / 2 - 68, cy - 198, 136, 150);
-    ctx.strokeStyle = COLORS.panel2;
-    ctx.beginPath();
-    ctx.arc(W / 2, cy, 21, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = COLORS.link;
-    ctx.beginPath();
-    ctx.arc(W / 2, cy, 21, this.spin || 0, (this.spin || 0) + Math.PI * 1.4);
-    ctx.stroke();
+    ctx.lineWidth = 3;
+    var displayed = false;
+    try {
+      displayed = doodle.fit(ctx, this.roundPhoto, 16, top, W - 32, height);
+    } catch (e) {
+      this.roundPhoto = null;
+    }
+    if (displayed) {
+      var bounds = layout.fit({ x:16, y:top, w:W-32, h:height }, this.roundPhoto.width, this.roundPhoto.height);
+      var line = Math.min(3, bounds.h);
+      var y = bounds.y + (bounds.h - line) * (1 - Math.cos(this.spin || 0)) / 2;
+      ctx.fillStyle = COLORS.accent;
+      ctx.fillRect(bounds.x, y, bounds.w, line);
+    } else {
+      doodle.fit(ctx, this.images.camera, W / 2 - 68, H / 2 - 110, 136, 150);
+    }
     ctx.restore();
-    this.text("识别中…", W / 2, cy + 56, 22, COLORS.text, "center", true);
-    this.text("AI 正在看这是哪", W / 2, cy + 88, 13, COLORS.muted);
+    this.text("识别中…", W / 2, top + height + 36, 22, COLORS.text, "center", true);
+    this.text("附近好像有什么东西……", W / 2, top + height + 68, 14, COLORS.muted);
   };
 
   Game.prototype.renderError = function (message) {
@@ -1569,6 +1737,30 @@
     var c = enc.creature;
     var m = 18;
     var y = safeTop + 30;
+    if (this.screen.prepare && !this.prepareScene(enc)) {
+      this.drawButton("back", "返回", 16, Math.max(40, H * 0.16 - 52), 76, 40, "secondary");
+      this.text("发现宝贝了！", W/2, H/2, 22, COLORS.text, "center", true);
+      return;
+    }
+    if (this.scene) {
+      var top = Math.max(92, H * 0.16);
+      var area = { x: 16, y: top, w: W - 32, h: H * 0.55 };
+      var targets;
+      try {
+        targets = scenes.draw(this.ctx, this.scene, area, nowMs(), !this.hidden);
+      } catch (e) { targets = null; }
+      if (targets) {
+        this.drawButton("back", "返回", 16, top - 52, 76, 40, "secondary");
+        for (var j = 0; j < targets.length; j++) {
+          var b = targets[j];
+          this.addButton({ id: "found", label: "点中宝贝", x: b.x, y: b.y, w: b.w, h: b.h });
+        }
+        this.text(this.scene.paper ? "咦？什么东西在动？" : "找到它，点一下！", W/2, top + area.h + 36, 22, COLORS.text, "center", true);
+        this.text(this.scene.paper ? "点一下裂口，或者等它自己钻出来" : "仔细看看照片里藏着谁", W/2, top + area.h + 68, 14, COLORS.muted);
+        return;
+      }
+      this.scene = null;
+    }
     this.chip("出没：" + sceneLabel(enc.scene), m + this.chipWidth("出没：" + sceneLabel(enc.scene)), y);
     this.rarityBadge(c.rarity, W - m, y, true);
     var btnY = H - safeBottom - 24 - 56;
@@ -1598,6 +1790,16 @@
     var m = 18;
     if (!this.catch || this.catch.encounter !== enc) this.startCatch(enc);
     var cs = this.catch;
+    var paper = this.scene && this.scene.paper;
+    if (paper && this.scene.jumpAt !== null) {
+      var top = Math.max(92, H * 0.16);
+      if (!this.hidden) scenes.reveal(ctx, this.scene, {x:16,y:top,w:W-32,h:H*.55}, nowMs());
+      if (this.scene.jumpAt !== null) {
+        this.drawButton("skip-pop", "跳过动画", 16, top-52, 112, 40, "secondary");
+        return;
+      }
+      cs.readyAt = nowMs() + 210;
+    }
     var y = safeTop + 30;
     setFont(ctx, 16, true);
     this.text(c.name, m, y, 16, COLORS.text, "left", true);
@@ -1612,8 +1814,16 @@
     var artW = Math.min(260, artH);
     artH = artW;
     var artY = areaTop + Math.max(0, (wrapY - 40 - areaTop - artH) / 2);
-    this.drawCreature(c, (W - artW) / 2, artY, artW, artH, "normal");
-    this.text("点屏幕停下指针", W / 2, artY + artH + 22, 13, COLORS.muted);
+    if (paper) {
+      artY = areaTop + 8;
+      artH = Math.max(110, wrapY-artY-42);
+    }
+    if (this.scene) {
+      scenes.reveal(ctx, this.scene, { x: m, y: artY, w: W - 2*m, h: artH }, nowMs());
+    } else {
+      this.drawCreature(c, (W - artW) / 2, artY, artW, artH, "normal");
+    }
+    this.text(paper ? "「都下班了，怎么还能碰到我？」" : "点屏幕停下指针", W / 2, artY + artH + 22, 13, COLORS.muted);
 
     roundRectPath(ctx, m, wrapY, W - m * 2, wrapH, 14);
     ctx.fillStyle = COLORS.panel;
@@ -1658,7 +1868,7 @@
   };
 
   Game.prototype.renderLasso = function (s) {
-    var elapsed = nowMs() - s.start;
+    var elapsed = (s.pausedAt != null ? s.pausedAt : nowMs()) - s.start;
     if (elapsed >= lasso.duration) return this.go(s.result);
     var ctx = this.ctx;
     var top = this.screenInfo.safeTop / this.scale;
@@ -1679,6 +1889,42 @@
     ctx.restore();
     this.drawButton("skip-lasso", "跳过动画", (DESIGN_WIDTH - 132) / 2,
       y + lasso.height * scale + 16, 132, 44, "ghost");
+  };
+
+  Game.prototype.prepareSouvenir = function (s) {
+    if (this.screen !== s || s.id !== "souvenir") return;
+    var self = this;
+    var token = ++s.version;
+    s.path = "";
+    s.message = "正在生成合影…";
+    try {
+      s.preview = scenes.compose(this.createOffscreenCanvas(), this.scene,
+        s.caption ? s.from.encounter.creature.flavorText : "");
+      if (!s.preview) throw new Error("canvas");
+      shareCardMod.exportCanvasImage(getWx(), s.preview, function (r) {
+        if (self.screen !== s || token !== s.version) return;
+        if (r.ok && r.path && !r.dataUrl) s.path = r.path;
+        s.message = s.path ? "" : "合影导出失败，请返回重试";
+        self.render();
+      });
+    } catch (e) {
+      s.message = "无法生成合影，请返回重试";
+    }
+    this.render();
+  };
+
+  Game.prototype.renderSouvenir = function (s) {
+    var top = this.screenInfo.safeTop / this.scale + 32;
+    var bottom = this.designHeight - this.screenInfo.safeBottom / this.scale - 18;
+    var w = DESIGN_WIDTH, half = (w-46)/2;
+    this.text("这次的合影",w/2,top,22,COLORS.text,"center",true);
+    this.text("合影会包含你拍到的周围环境",w/2,top+34,14,COLORS.muted);
+    if (s.preview) doodle.fit(this.ctx,s.preview,18,top+56,w-36,bottom-top-254);
+    if (s.message) this.text(s.message,w/2,bottom-179,13,COLORS.muted);
+    this.drawButton("caption",s.caption ? "去掉梗文案" : "加一句梗文案",18,bottom-155,w-36,44,"ghost",{disabled:s.saving});
+    this.drawButton("save-memo","保存图片",18,bottom-100,half,48,"primary",{disabled:!s.path || s.saving});
+    this.drawButton("send-memo","分享合影",28+half,bottom-100,half,48,"secondary",{disabled:!s.path || s.saving});
+    this.drawButton("back","返回结算",18,bottom-44,w-36,44,"ghost");
   };
 
   Game.prototype.renderSuccess = function (s) {
@@ -1713,9 +1959,10 @@
     this.text(c.no + " · " + c.series + " · " + sceneLabel(enc.scene), W / 2, ty + 10, 13, COLORS.muted);
 
     var y1 = H - bottomBlock + 0;
-    this.drawButton("share", "晒一下", m, y1, W - m * 2, 50, "secondary");
     var gap = 10;
     var half = (W - m * 2 - gap) / 2;
+    this.drawButton("share", "晒一下", m, y1, this.scene ? half : W - m * 2, 50, "secondary");
+    if (this.scene) this.drawButton("souvenir", "查看合影", m + half + gap, y1, half, 50, "primary");
     this.drawButton("again", "再扫一次", m, y1 + 60, half, 50, "secondary");
     this.drawButton("album", "去百宝册", m + half + gap, y1 + 60, half, 50, "primary", { size: 16 });
     this.drawButton("home", "回首页", m, y1 + 118, W - m * 2, 44, "ghost");
@@ -1984,6 +2231,9 @@
       case "lasso":
         this.renderLasso(sc);
         return;
+      case "souvenir":
+        this.renderSouvenir(sc);
+        break;
       case "success":
         this.renderSuccess(sc);
         break;
