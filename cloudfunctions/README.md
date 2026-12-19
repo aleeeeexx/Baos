@@ -6,7 +6,7 @@
 
 当服务端设置 `SCAN_DIRECT_APPID`、发版脚本设置 `BAOS_WECHAT_DIRECT_PHOTO=1` 时，客户端将最长边 1024 像素、大小不超过 720 KiB 的压缩照片编码到 `{ photo }` 直接调用 `scan`，无需创建存储桶。服务端只接受匹配 AppID 且带微信 OPENID 的请求，忽略请求中自报的身份。每个运行实例对同一 OPENID 设 3 秒间隔，不能代替全局配额。照片不写入应用云存储，识别时会发送给已配置的视觉模型供应商。不要开启请求体日志。
 
-使用事件云函数、Node.js 20.19、入口 `index.main`、256 MB 内存、32 秒超时。在独立部署目录从锁文件 `npm ci --ignore-scripts` 后连同依赖上传。体验环境使用 `SCAN_PROVIDER=zhipu`、`SCAN_MODEL_TIMEOUT_MS=24000`，仅在云端注入 `ZHIPU_API_KEY`。没有微信上下文的 CLI 调用预期返回 `403 wechat_required`。用真机测试拍照成功、失败不扣次数以及重试。
+使用事件云函数、Node.js 20.19、入口 `index.main`、256 MB 内存、32 秒超时。在独立部署目录从锁文件 `npm ci --ignore-scripts` 后连同依赖上传。体验环境使用 `SCAN_PROVIDER=qwen`、`SCAN_MODEL=qwen3.7-flash`、`SCAN_MODEL_TIMEOUT_MS=24000`，在云函数环境变量中配置 `DASHSCOPE_API_KEY`。回退时同时设置 `SCAN_PROVIDER=zhipu` 和 `SCAN_MODEL=glm-4.6v-flashx`，并保留云端的 `ZHIPU_API_KEY`。没有微信上下文的 CLI 调用预期返回 `403 wechat_required`。用真机测试拍照成功、失败不扣次数以及重试。
 
 ## scan 原有云存储模式（未设置 SCAN_DIRECT_APPID）
 
