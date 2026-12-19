@@ -60,7 +60,6 @@
   var data = require("./src/data/creatures");
   var attr = require("./src/data/attributes");
   var dailyLimits = require("./src/logic/daily").DAILY_LIMITS;
-  var FREE_SCANS = dailyLimits.FREE_SCANS;
   var AD_SCANS_CAP = dailyLimits.AD_SCANS_CAP;
   var photoMod = require("./src/platform/photo");
   var recognizeMod = require("./src/platform/recognize");
@@ -235,7 +234,7 @@
     if (this.services.storage && typeof this.services.storage.registerPlainKey === "function") {
       this.services.storage.registerPlainKey(PRIVACY_KEY);
     }
-    this.remainingScans = FREE_SCANS;
+    this.remainingScans = this.services.freeScans;
     this.lastTap = null;
     this.screen = { id: "home" };
     this.albumSeries = "地铁";
@@ -1532,7 +1531,7 @@
     doodle.fit(ctx, this.images.star, 10, heroTop + heroH * 0.1, 40, 40);
     doodle.fit(ctx, this.images.heart, W - 50, heroTop + heroH * 0.73, 36, 36);
 
-    this.text("今日剩余扫描 " + left + " / " + FREE_SCANS + "+广告", W / 2, statY, 16, COLORS.text, "center", true);
+    this.text("今日剩余扫描 " + left + " / " + this.services.freeScans + "+广告", W / 2, statY, 16, COLORS.text, "center", true);
 
     var margin = 18;
     var scanLabel = left > 0 ? "扫 描" : "看视频 +1 次";

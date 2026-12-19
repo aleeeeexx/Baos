@@ -807,3 +807,26 @@ test("云模式上传路径：扩展名超过 8 个字符或不是字母数字�
     assert.equal(scanFn._isScanFileID("cloud://env-x.bucket/" + cloudPath), true, cloudPath);
   }
 });
+
+test("微信体验版每日 30 次，沿用当天记录，正式版额度保持不变", () => {
+  const storage = storageMod.createMemoryStorage();
+  const options = { storage, now: () => Date.UTC(2026, 11, 19) };
+  const wxFor = envVersion => ({ getAccountInfoSync: () => ({ miniProgram: { envVersion } }) });
+  const release = servicesMod.createServices(wxFor("release"), options);
+  const ordinaryLimit = dailyMod.DAILY_LIMITS.FREE_SCANS;
+  for (let i = 0; i < ordinaryLimit; i++) assert.equal(release.daily.consumeScan(), true);
+  assert.equal(release.remainingScans(), 0);
+
+  const trial = servicesMod.createServices(wxFor("trial"), options);
+  assert.equal(trial.freeScans, 30);
+  assert.equal(trial.remainingScans(), 30 - ordinaryLimit);
+  for (let i = ordinaryLimit; i < 30; i++) assert.equal(trial.daily.consumeScan(), true);
+  assert.equal(trial.daily.consumeScan(), false);
+
+  const nextDay = { storage, now: () => Date.UTC(2026, 11, 20) };
+  assert.equal(servicesMod.createServices(wxFor("trial"), nextDay).remainingScans(), 30);
+  assert.equal(servicesMod.createServices(wxFor("release"), nextDay).remainingScans(), ordinaryLimit);
+  assert.equal(servicesMod.createServices(wxFor("develop"), nextDay).remainingScans(), ordinaryLimit);
+  const unavailable = { getAccountInfoSync() { throw new Error("unavailable"); } };
+  assert.equal(servicesMod.createServices(unavailable, nextDay).remainingScans(), ordinaryLimit);
+});

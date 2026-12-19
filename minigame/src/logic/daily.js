@@ -56,10 +56,11 @@ function shanghaiDate(nowMs) {
 
 /**
  * 创建每日次数逻辑。
- * options: { storage, now?: () => number }
+ * options: { storage, now?: () => number, freeScans?: number }
  */
 function createDaily(options) {
   var storage = options.storage;
+  var freeScans = options.freeScans === undefined ? FREE_SCANS : options.freeScans;
   var now = options.now || function () {
     return Date.now();
   };
@@ -190,7 +191,7 @@ function createDaily(options) {
 
   function remainingScans(s) {
     if (s === undefined) s = loadDaily();
-    return Math.max(0, FREE_SCANS + s.adGranted - s.scansUsed);
+    return Math.max(0, freeScans + s.adGranted - s.scansUsed);
   }
 
   function consumeScan() {

@@ -10,14 +10,32 @@ var albumMod = require("../logic/album");
 var flow = require("../logic/recognizeFlow");
 var spawn = require("../logic/spawn");
 
+var TRIAL_FREE_SCANS = 30;
+
+function getFreeScans(wxObj) {
+  if (wxObj && typeof wxObj.getAccountInfoSync === "function") {
+    try {
+      var account = wxObj.getAccountInfoSync();
+      if (account && account.miniProgram && account.miniProgram.envVersion === "trial") {
+        return TRIAL_FREE_SCANS;
+      }
+    } catch (e) {
+      // 版本信息不可用时沿用默认额度。
+    }
+  }
+  return dailyMod.DAILY_LIMITS.FREE_SCANS;
+}
+
 /** wxObj: 微信全局 wx（可为 null）；options: { storage?, now? } */
 function createServices(wxObj, options) {
   options = options || {};
   var storage = options.storage || storageMod.createDefaultStorage(wxObj);
-  var daily = dailyMod.createDaily({ storage: storage, now: options.now });
+  var freeScans = getFreeScans(wxObj);
+  var daily = dailyMod.createDaily({ storage: storage, now: options.now, freeScans: freeScans });
   var album = albumMod.createAlbum({ storage: storage, now: options.now });
   return {
     storage: storage,
+    freeScans: freeScans,
     daily: daily,
     album: album,
     remainingScans: function () {
