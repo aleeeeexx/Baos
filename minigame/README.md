@@ -10,12 +10,30 @@
 | --- | --- |
 | `game.js` | 入口，包含 12 个页面的界面和流程 |
 | `game.json` | 小游戏配置（竖屏） |
-| `project.config.json` | 开发者工具项目配置，`compileType: "game"`，appid 为测试用的 `wx3a8e5a51d4888a65` |
+| `project.config.json` | 开发者工具项目配置，`compileType: "game"`，使用《宝的梦》个人主体小游戏 AppID `wx78d53a3549d21036` |
 | `src/data/` | 角色内容表、内嵌的彩色涂鸦图 |
 | `src/logic/` | 抽怪、捕捉、百宝册、每日次数、存储适配（从 `game/src` 移植，规则一致） |
 | `src/platform/` | 拍照 / 选图、压缩、识别调用 |
 | `tests/`、`tools/` | 本地自动化测试和验证脚本（发布时可以不打包） |
 | `../cloudfunctions/scan/` | 识别云函数，**尚未部署** |
+
+## 脚本上传线上体验版
+
+脚本使用微信 `miniprogram-ci`。它会从当前小游戏工程生成临时包、设置线上识别配置、检查 AppID 并只打包运行文件。
+
+1. 在微信公众平台选择《宝的梦》，在「开发管理 → 开发设置」找到代码上传密钥，默认放在项目下的 `minigame/.wechat-local/private.wx78d53a3549d21036.key`，此目录已被 Git 忽略且不会打包。也可以用 `BAOS_WECHAT_UPLOAD_KEY` 指定文件路径，或放到 `~/.secrets/private.wx78d53a3549d21036.key`。按微信后台提示配置上传机的公网 IP 白名单。
+2. 《宝的梦》微信体验环境使用直传。进入 `minigame/` 后，在运行脚本的同一个 WSL 终端执行以下命令。
+
+   ```sh
+   export BAOS_WECHAT_CLOUD_ENV="$(node -p "require('../.cloudbase/project.json').envId")"
+   export BAOS_WECHAT_DIRECT_PHOTO=1
+   ```
+
+   其他环境需要按后端类型配置。旧版云存储模式请取消设置 `BAOS_WECHAT_DIRECT_PHOTO`。设置 `BAOS_WECHAT_CLOUD_ENV` 为已部署 `scan` 的微信云环境 ID，或者设置 `BAOS_WECHAT_SCAN_URL` 为已添加到微信后台请求合法域名的 HTTPS 扫描接口完整地址。云函数部署见 [cloudfunctions/README.md](../cloudfunctions/README.md)。
+3. 在 `minigame/` 运行 `npm install`，再执行 `npm run release:check`。本地预检查无需上传密钥，实际预览和上传均需要。
+4. `npm run release:preview -- 0.1.0` 可生成开发预览码。要给体验成员扫码，执行 `npm run release:upload -- 0.1.0 "首轮真机体验"`，然后在微信后台「版本管理」找到上传的开发版，设为体验版并获取二维码。
+
+默认上传机器人为 1，可通过 `BAOS_WECHAT_CI_ROBOT` 指定另一编号。如果该机器人已有开发版，先核对是否会更新正在使用的体验版。
 
 ## 用微信开发者工具打开（需要在你自己的电脑上做）
 
@@ -23,7 +41,7 @@
 2. 把整个仓库放到这台电脑上。
 3. 打开微信开发者工具，选择「小游戏」，点「导入项目」：
    - 目录选择仓库里的 **`minigame/`** 文件夹（不是仓库根目录，也不是 `game/`）。
-   - AppID 可以先用测试号（`project.config.json` 里是 `wx3a8e5a51d4888a65`），或者填你自己的小游戏 AppID。
+   - AppID 填 `wx78d53a3549d21036`，使用已获该小游戏开发权限的微信账号登录。
    - 后端服务选「不使用云服务」（开发默认走本地识别后端）。
 4. 打开后，开发者工具会编译并在模拟器里运行 `game.js`，应该看到首页「宝 的 梦」。
 

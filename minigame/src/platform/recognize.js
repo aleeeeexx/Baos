@@ -10,7 +10,7 @@
  * 后端两种（都不在客户端保存模型 Key）：
  *   - "local"（开发默认）：wx.request POST 到本地识别后端（game 的 Vite 开发 / 预览服务器，POST /api/scan，body 为图片二进制）。
  *   - "cloud"（正式）：wx.cloud.uploadFile 上传压缩照片 → wx.cloud.callFunction({ name: "scan" }) → 云函数识别后删除照片。
- *     云函数尚未部署到微信云开发。
+ *     directPhoto=true 时压缩后直接传给 scan，不写入云存储。
  *
  * Phase 5：
  *   - 压缩过程加超时（photo.js，默认 15 秒），超时按「识别超时了」处理，不扣次数。
@@ -104,6 +104,7 @@ function errorOutcome(status, data) {
   var err = data && typeof data === "object" ? data : {};
   if (err.error === "bad_image" || err.error === "bad_request") return fail("bad_image", "这张照片无法识别，请换一张");
   if (err.error === "model_timeout" || status === 504) return fail("timeout", "识别超时了");
+  if (err.error === "wechat_required") return fail("server", "微信身份校验失败（403）");
   if (err.error === "model_busy") return fail("server", "识别服务有点忙");
   return fail("server", "识别服务暂时不可用");
 }
@@ -217,6 +218,69 @@ function callLocal(wxObj, endpoint, bytes, mime, timeoutMs, control) {
   });
 }
 
+// Never surface raw SDK errors: they may include request data and identifiers.
+function directCallFailure(err) {
+  var msg = String((err && (err.errMsg || err.message)) || (typeof err === "string" ? err : ""));
+  var code = err && (err.errCode || err.errno || err.code);
+  if (!/^-?[1-9]\d{0,7}$/.test(String(code))) {
+    var found = /(?:errCode|errno|code)\s*[:=]\s*(-?[1-9]\d{0,7})\b/i.exec(msg);
+    code = found ? found[1] : "";
+  }
+  var hint = code ? "（" + code + "）" : "";
+  if (isTimeoutError(err) || /timeout|timed out/i.test(msg)) return fail("timeout", "云端调用超时" + hint);
+  if (/rate[ _-]?limit|quota|too many requests|频率限制|限流/i.test(msg))
+    return fail("server", "云端请求受限" + hint);
+  if (/(?:payload|request|body|data|size).{0,32}(?:too large|too long|exceed|size limit)|exceed.{0,20}size|大小超限/i.test(msg))
+    return fail("bad_image", "发送的照片过大" + hint);
+  if (/invalid env|env not found|cloud\.init|not initialized/i.test(msg))
+    return fail("server", "云环境连接异常" + hint);
+  if (/permission|unauthorized|denied|无权限/i.test(msg))
+    return fail("server", "云端调用未获授权" + hint);
+  if (/network|offline|request:fail|网络/i.test(msg)) return fail("network", "网络连接失败" + hint);
+  return fail("server", "调用云函数失败" + (hint || "（C01）"));
+}
+
+function callDirect(wxObj, bytes, cfg, timeoutMs, control) {
+  if (control.cancelled) return Promise.resolve(cancelled());
+  if (!wxObj || !wxObj.cloud || typeof wxObj.cloud.callFunction !== "function") {
+    return Promise.resolve(fail("server", "识别服务暂时不可用"));
+  }
+  if (!bytes || !bytes.byteLength || bytes.byteLength > photoMod.DIRECT_MAX_BYTES) {
+    return Promise.resolve(fail("bad_image", "照片无法发送，请换一张较小的照片"));
+  }
+  var input = new Uint8Array(bytes);
+  var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  var parts = [];
+  var chunk = "";
+  for (var i = 0; i < input.length; i += 3) {
+    var bits = (input[i] << 16) | (input[i + 1] << 8) | (input[i + 2] | 0);
+    chunk += alphabet[bits >>> 18] + alphabet[(bits >>> 12) & 63] +
+      (i + 1 < input.length ? alphabet[(bits >>> 6) & 63] : "=") +
+      (i + 2 < input.length ? alphabet[bits & 63] : "=");
+    if (chunk.length >= 8192) { parts.push(chunk); chunk = ""; }
+  }
+  parts.push(chunk);
+  return new Promise(function (resolve) {
+    var settled = false;
+    var timer = setTimeout(function () { done(fail("timeout", "识别超时了")); }, timeoutMs);
+    function done(value) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      control.stop = null;
+      resolve(value);
+    }
+    control.stop = function () { done(cancelled()); };
+    cloudCall(wxObj.cloud, "callFunction", {
+      name: "scan", config: { env: cfg.cloudEnv }, data: { photo: parts.join("") }
+    }).then(function (res) {
+      done(outcomeFromResponse(200, res && res.result));
+    }, function (err) {
+      done(directCallFailure(err));
+    });
+  });
+}
+
 function withTimeout(promise, timeoutMs) {
   return new Promise(function (resolve, reject) {
     var settled = false;
@@ -255,6 +319,7 @@ function cloudCall(cloud, name, opts, onTask) {
     try {
       var task = cloud[name](o);
       if (onTask) onTask(task);
+      if (task && typeof task.then === "function") task.then(resolve, reject);
     } catch (e) {
       reject(e);
     }
@@ -458,6 +523,25 @@ function createRecognizer(wxObj, config) {
     if (control.cancelled) return Promise.resolve(cancelled());
     var timeoutMs = Number(cfg.timeoutMs) || SCAN_TIMEOUT_MS;
     var original = sourcePath(photo);
+    if (cfg.backend === "cloud" && cfg.directPhoto) {
+      // Keep retries strictly local. No preparation failure or timeout can
+      // submit a second model request or fall through to cloud storage.
+      return photoMod.prepareDirectPhoto(wxObj, photo, {
+        control: control, alignPhoto: cfg.alignPhoto, timeoutMs: Number(cfg.compressTimeoutMs)
+      }).then(function (packed) {
+        return callDirect(wxObj, packed.bytes, cfg, timeoutMs, control).then(function (outcome) {
+          if (cfg.alignPhoto && !packed.aligned && outcome.ok) delete outcome.result.anchors;
+          return outcome;
+        });
+      }, function (err) {
+        if (control.cancelled) return cancelled();
+        if (err && err.code === "timeout") return fail("timeout", "处理照片超时，请重试");
+        if (err && err.code === "size") return fail("bad_image", "压缩后照片仍太大，请换一张");
+        if (err && err.code === "decode") return fail("bad_image", "无法解码照片，请试试相册里的截图");
+        if (err && err.code === "missing_path") return fail("bad_image", "微信未返回照片路径，请重新选择");
+        return fail("bad_image", "照片转为图片数据失败，请重新拍摄");
+      });
+    }
     if (!cfg.alignPhoto || !original) return standardScan(photo, original, timeoutMs, control);
 
     // Rasterize with the same decoder as the round photo. EXIF rotation and

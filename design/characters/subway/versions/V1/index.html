@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>地铁系列 V1</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f9f8f4; color: #282e2b; font: 16px/1.65 "Microsoft YaHei", sans-serif }
+    main { max-width: 1160px; margin: auto; padding: 24px }
+    h1 { margin: 0; font-size: clamp(26px, 4vw, 38px) }
+    .intro { margin: 4px 0 20px; color: #505d55 }
+    .gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start }
+    .card, .extras { border: 1px solid #e2e8df; border-radius: 12px; background: white }
+    .art { display: block; padding: 12px }
+    img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain }
+    .info { padding: 0 14px 14px }
+    h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere }
+    .number, .rarity, summary { color: #17675d }
+    .rarity { margin: 5px 0; font-size: 14px }
+    .hook { margin: 8px 0 12px }
+    details { border-top: 1px solid #e2e8df; padding-top: 8px }
+    summary { cursor: pointer; font-weight: 600 }
+    details p { margin: 8px 0 0 }
+    blockquote { margin: 12px 0 0; padding: 6px 10px; border-left: 2px solid #549286; color: #394b42 }
+    .extras { margin-top: 16px; padding: 0 14px 12px }
+    @media (max-width: 880px) { .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+    @media (max-width: 550px) { main { padding: 14px } .gallery { grid-template-columns: 1fr } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>地铁系列 · V1</h1>
+    <p class="intro">21 只 V1 画稿。点击图片看单张画稿，展开「完整设定」看角色故事。</p>
+    <section class="gallery" aria-label="角色画稿和设定">
+      <article class="card" id="bao-01">
+        <a class="art" href="01-%E9%A2%A0%E8%BD%A6%E4%B9%8B%E7%8B%BC.png" aria-label="查看颠车之狼的单张画稿">
+          <img loading="lazy" src="01-%E9%A2%A0%E8%BD%A6%E4%B9%8B%E7%8B%BC.png" alt="01 颠车之狼">
+        </a>
+        <div class="info">
+          <h2><span class="number">01</span> 颠车之狼</h2>
+          <p class="rarity">稀有度 SSR</p>
+          <p class="hook">拽着吊环，地铁一晃就跟着飞起来。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>造型</strong> 乱发、大眼睛、大板牙，蓝色小身体和尾巴。</p>
+            <p><strong>招牌动作</strong> 一只手抓着黄色吊环，身体随着地铁晃动。V1 采用用户确认的彩色涂鸦原稿。</p>
+            
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-07">
+        <a class="art" href="07-%E9%97%B8%E6%9C%BA%E5%91%86%E5%A4%B4%E9%B9%85.png" aria-label="查看闸机呆头鹅的单张画稿">
+          <img loading="lazy" src="07-%E9%97%B8%E6%9C%BA%E5%91%86%E5%A4%B4%E9%B9%85.png" alt="07 闸机呆头鹅">
+        </a>
+        <div class="info">
+          <h2><span class="number">07</span> 闸机呆头鹅</h2>
+          <p class="rarity">稀有度 N</p>
+          <p class="hook">排队刷了半天手机，轮到自己才开始找卡。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>造型与动作</strong> 脖子上挂着七八张卡，排队时刷了一路手机。走到闸机口才突然张开双翅翻遍全身，身后的队伍挤成手风琴。</p>
+            <blockquote>“你们先过呀。”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-08">
+        <a class="art" href="08-%E5%B9%B6%E7%BA%BF%E8%9B%87.png" aria-label="查看并线蛇的单张画稿">
+          <img loading="lazy" src="08-%E5%B9%B6%E7%BA%BF%E8%9B%87.png" alt="08 并线蛇">
+        </a>
+        <div class="info">
+          <h2><span class="number">08</span> 并线蛇</h2>
+          <p class="rarity">稀有度 R</p>
+          <p class="hook">尾巴还在排队，脑袋已经插进车门。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>造型与动作</strong> 身上长着一条白色虚线。先在队伍旁边站得笔直，车门一开，脑袋就拐进队首，尾巴还在原地排队。</p>
+            <blockquote>“我没插队，我这排就我一个。”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-09">
+        <a class="art" href="09-%E6%88%91%E5%8F%88%E4%B8%8D%E4%B8%8B%E4%BD%A0%E6%8C%A4%E6%88%91%E5%B9%B2%E5%98%9B%E8%9F%B9.png" aria-label="查看我又不下你挤我干嘛蟹的单张画稿">
+          <img loading="lazy" src="09-%E6%88%91%E5%8F%88%E4%B8%8D%E4%B8%8B%E4%BD%A0%E6%8C%A4%E6%88%91%E5%B9%B2%E5%98%9B%E8%9F%B9.png" alt="09 我又不下你挤我干嘛蟹">
+        </a>
+        <div class="info">
+          <h2><span class="number">09</span> 我又不下你挤我干嘛蟹</h2>
+          <p class="rarity">稀有度 R</p>
+          <p class="hook">自己不下车，两只钳子还堵着车门。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>造型与动作</strong> 两只大钳各夹一边门框，脚下八只爪子稳稳扎根。每到一站都把肚子往里收一厘米，示意全车人可以下了。</p>
+            <p><strong>V1 形象</strong> 原名门神蟹。乱发、歪头、圆眼睛，露着三颗大板牙。V1 采用透明底的单独版。</p>
+            <blockquote>“我又不下，你挤我干嘛？”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-10">
+        <a class="art" href="10-%E5%8D%A0%E5%BA%A7%E8%A2%8B%E9%BC%A0.png" aria-label="查看占座袋鼠的单张画稿">
+          <img loading="lazy" src="10-%E5%8D%A0%E5%BA%A7%E8%A2%8B%E9%BC%A0.png" alt="10 占座袋鼠">
+        </a>
+        <div class="info">
+          <h2><span class="number">10</span> 占座袋鼠</h2>
+          <p class="rarity">稀有度 SR</p>
+          <p class="hook">三只包先坐，朋友还没起床。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>造型与动作</strong> 肚兜里装着三只大小不同的布袋。刚上车就把袋子依次甩到空座上，有人想坐，它便掏出手机催朋友出门。</p>
+            <blockquote>“这儿有人了。喂，你起床没？”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-12">
+        <a class="art" href="12-%E8%BD%AC%E8%BA%AB%E5%8C%85%E6%89%93%E5%85%A8%E8%BD%A6%E9%BE%9F.png" aria-label="查看转身包打全车龟的单张画稿">
+          <img loading="lazy" src="12-%E8%BD%AC%E8%BA%AB%E5%8C%85%E6%89%93%E5%85%A8%E8%BD%A6%E9%BE%9F.png" alt="12 转身包打全车龟">
+        </a>
+        <div class="info">
+          <h2><span class="number">12</span> 转身包打全车龟</h2>
+          <p class="rarity">稀有度 N</p>
+          <p class="hook">背包一转，后排乘客齐刷刷弯腰。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>造型与动作</strong> 龟壳外面又背了一只方方正正的登山包，侧袋插着一把长柄伞。听到报站就扭头找线路图，身后一排乘客依次弯腰。</p>
+            <blockquote>“我没挤啊，我脚都没动。”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-13">
+        <a class="art" href="13-%E5%A4%96%E6%94%BE%E5%85%AC%E9%B8%A1.png" aria-label="查看外放公鸡的单张画稿">
+          <img loading="lazy" src="13-%E5%A4%96%E6%94%BE%E5%85%AC%E9%B8%A1.png" alt="13 外放公鸡">
+        </a>
+        <div class="info">
+          <h2><span class="number">13</span> 外放公鸡</h2>
+          <p class="rarity">稀有度 SR</p>
+          <p class="hook">耳机挂在脖子上，短剧放给全车听。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>造型与动作</strong> 鸡冠长成五格音量条，耳机稳稳戴在脖子上。短剧播到“夫人，您终于……”就卡住，整节车厢已经听了八遍。它把音量又调大一格。</p>
+            <blockquote>“嫌吵你戴耳机呀。”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-14">
+        <a class="art" href="14-%E9%80%9A%E5%8B%A4%E4%B8%80%E5%B0%8F%E6%97%B6%E4%BE%A0.png" aria-label="查看通勤一小时侠的单张画稿">
+          <img loading="lazy" src="14-%E9%80%9A%E5%8B%A4%E4%B8%80%E5%B0%8F%E6%97%B6%E4%BE%A0.png" alt="14 通勤一小时侠">
+        </a>
+        <div class="info">
+          <h2><span class="number">14</span> 通勤一小时侠</h2>
+          <p class="rarity">稀有度 SR</p>
+          <p class="hook">单程通勤一小时，连最后一分钟都被打卡机吃掉。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p>一只靠吃时间行驶的迷你火车头。每天早上八点从家出发，九点准时到工位。它从来没迟到过，也从来没见过自己的八点半。</p>
+            <p><strong>造型</strong> 方脑袋，车窗是两只困得睁不开的眼睛，车轮下伸出一双穿皮鞋的小短腿。脖子上挂着工牌，背着一截透明车厢，里面整整齐齐码着 60 张金色的“一分钟”车票。</p>
+            <p><strong>招牌动作</strong> 上车后小短腿原地狂奔，每过一分钟就吃掉一张票。只剩最后一张时，它偷偷把票藏进鞋底，想给自己留一分钟。广播一响“前方到站”，打卡机从胸口弹出来，咔嚓，连鞋一起打了孔。</p>
+            <p><strong>到站彩蛋</strong> 早上到站，头顶的目的地从“公司”翻成“家”。透明车厢里又装满了 60 张票。</p>
+            <p><strong>出没线索</strong> 地铁、线路图、站台时钟、工牌。单程一小时是角色故事，玩家拍到相关环境就有机会遇见它，无需实际乘车一小时。</p>
+            <blockquote>“我九点上班，八点就不属于我了。”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-15">
+        <a class="art" href="15-%E6%97%A9%E9%AB%98%E5%B3%B0%E5%8E%8B%E7%BC%A9%E5%8C%85.png" aria-label="查看早高峰压缩包的单张画稿">
+          <img loading="lazy" src="15-%E6%97%A9%E9%AB%98%E5%B3%B0%E5%8E%8B%E7%BC%A9%E5%8C%85.png" alt="15 早高峰压缩包">
+        </a>
+        <div class="info">
+          <h2><span class="number">15</span> 早高峰压缩包</h2>
+          <p class="rarity">稀有度 N</p>
+          <p class="hook">上车挤成薄文件夹，下车解压还少一只鞋。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p>一件穿皮鞋的西装，领带是根巨大的拉链。它站在黄线外时还有胳膊有腿，上车的一瞬间，拉链自己拉到了头顶，整只变成一个薄薄的黄色文件夹，顺着门缝滑了进去。</p>
+            <p>下车后，文件夹先弹出一只手，接着是一只鞋。解压进度卡在 99%，另一只鞋还在上一班车上。</p>
+            <blockquote>“解压失败。请先腾出一点空间。”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-17">
+        <a class="art" href="17-%E6%8D%A2%E4%B9%98%E5%9C%B0%E9%BE%99.png" aria-label="查看换乘地龙的单张画稿">
+          <img loading="lazy" src="17-%E6%8D%A2%E4%B9%98%E5%9C%B0%E9%BE%99.png" alt="17 换乘地龙">
+        </a>
+        <div class="info">
+          <h2><span class="number">17</span> 换乘地龙</h2>
+          <p class="rarity">稀有度 SR</p>
+          <p class="hook">地图上只隔一个点，走起来足足八百米。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p>两只眼睛分别是两条线的站标，身体是一条长得看不见尾巴的瓷砖隧道。头在二号线，尾巴在十号线，腰上开了三家便利店。</p>
+            <p>它能把自己盘成线路图上的一颗小圆点。乘客一脚踩进去，它就伸个懒腰，展开八百米。</p>
+            <blockquote>“地图上咱俩是挨着的。”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-18">
+        <a class="art" href="18-%E4%B8%8A%E8%BD%A6%E5%BC%80%E6%97%A9%E4%BC%9A%E6%9C%BA%E7%94%B2.png" aria-label="查看上车开早会机甲的单张画稿">
+          <img loading="lazy" src="18-%E4%B8%8A%E8%BD%A6%E5%BC%80%E6%97%A9%E4%BC%9A%E6%9C%BA%E7%94%B2.png" alt="18 上车开早会机甲">
+        </a>
+        <div class="info">
+          <h2><span class="number">18</span> 上车开早会机甲</h2>
+          <p class="rarity">稀有度 SSR</p>
+          <p class="hook">回了老板一个“在”，地铁就成了工位。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p>平时是一张挂在胸前、睡得流口水的工牌。只要主人在车上回老板一个“在”字，它就弹出折叠办公桌，左右肩架起双屏，头顶吊环自动垂下一只鼠标。</p>
+            <p>机甲站着开完四十分钟早会，走到公司门口，双屏同时亮起一行红字“迟到 1 分钟”。</p>
+            <blockquote>“刚才那四十分钟，算我热身？”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-19">
+        <a class="art" href="19-%E7%AA%A5%E5%B1%8F%E8%BF%BD%E6%9B%B4%E7%B2%BE.png" aria-label="查看窥屏追更精的单张画稿">
+          <img loading="lazy" src="19-%E7%AA%A5%E5%B1%8F%E8%BF%BD%E6%9B%B4%E7%B2%BE.png" alt="19 窥屏追更精">
+        </a>
+        <div class="info">
+          <h2><span class="number">19</span> 窥屏追更精</h2>
+          <p class="rarity">稀有度 N</p>
+          <p class="hook">隔壁的小说还没看完，它比机主先按了购买。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p>一颗长着两只小手的眼球，平时薄得像手机防窥膜。隔壁乘客看小说时，它扒着屏幕边框一点点探出头。机主一回头，它立刻缩成一个黑点，假装是前置摄像头。</p>
+            <p>遇到付费章节，它比机主先伸手按了购买。</p>
+            <blockquote>“等一下，上一页凶手叫什么？”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-20">
+        <a class="art" href="20-%E8%BD%A6%E9%97%A8%E6%80%BB%E5%9C%A8%E8%83%8C%E5%90%8E%E5%BC%80%E5%9C%9F%E8%B1%86.png" aria-label="查看车门总在背后开土豆的单张画稿">
+          <img loading="lazy" src="20-%E8%BD%A6%E9%97%A8%E6%80%BB%E5%9C%A8%E8%83%8C%E5%90%8E%E5%BC%80%E5%9C%9F%E8%B1%86.png" alt="20 车门总在背后开土豆">
+        </a>
+        <div class="info">
+          <h2><span class="number">20</span> 车门总在背后开土豆</h2>
+          <p class="rarity">稀有度 R</p>
+          <p class="hook">提前摆好起跑姿势，车门总从它背后开。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p>一颗圆滚滚的土豆，套着左右两扇车门拼成的重甲，胸口有一枚能转向的大箭头。进站前总能凭直觉选中一侧，叉开双腿，提前摆好百米起跑姿势。</p>
+            <p>身后传来开门声。它不动声色地把头转了半圈，身体还留在原地。</p>
+            <blockquote>“我知道开那边。我在给你们让路。”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-23">
+        <a class="art" href="23-%E6%88%91%E8%AF%B4%E8%BF%87%E8%B0%A2%E8%B0%A2%E4%BA%86%E4%B8%8D%E8%AE%A9%E5%BA%A7%E6%88%91%E4%BC%9A%E6%89%93%E4%BD%A0%E8%99%8E.png" aria-label="查看我说过谢谢了不让座我会打你虎的单张画稿">
+          <img loading="lazy" src="23-%E6%88%91%E8%AF%B4%E8%BF%87%E8%B0%A2%E8%B0%A2%E4%BA%86%E4%B8%8D%E8%AE%A9%E5%BA%A7%E6%88%91%E4%BC%9A%E6%89%93%E4%BD%A0%E8%99%8E.png" alt="23 我说过谢谢了不让座我会打你虎">
+        </a>
+        <div class="info">
+          <h2><span class="number">23</span> 我说过谢谢了不让座我会打你虎</h2>
+          <p class="rarity">稀有度 SR（暂定）</p>
+          <p class="hook">先笑眯眯说谢谢，就当你已经答应让座了。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>原称</strong> 座霸翁。V1 用用户确认的圆脚掌版。</p>
+            <p>它最讲究“礼数”，每次都先说谢谢。至于对方答不答应，它从来没想过。</p>
+            <p><strong>定稿造型</strong> 橘色幼虎宝宝身配老爷爷人脸。圆虎耳、黑条纹、翘尾巴，秃顶上两道短纹，白鬓、白眉、小八字胡。歪着大脑袋，瞪圆眼睛，露出一口方牙。叉腰的手臂各用一笔细线画出，脚为两只朝前的橘色圆脚掌。白底单角色，画面里没有其他乘客。</p>
+            <p><strong>招牌动作</strong> 它冲坐着的乘客笑眯眯地说了声“谢谢啊”，就转身倒着往座位上挪。听见对方说“抱歉，我也不舒服”，两道白眉猛地竖起，转身就打了对方一巴掌。</p>
+            <p><strong>收尾彩蛋</strong> 旁边的乘客起身制止，它立刻把双手背回身后，摆出一脸委屈。只有那条虎尾巴还在一个劲儿地指着座位。</p>
+            <p><strong>建议环境属性</strong> 优先座标识 3、座位 3、地铁 2。“优先座标识”为拟新增的物件标签，可归入“爱心专座标志”“优先席标志”。</p>
+            <blockquote>“我都说谢谢了，你怎么还不起来？”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-25">
+        <a class="art" href="25-%E4%BB%96%E8%BF%98%E5%B0%8F%E4%BC%9E.png" aria-label="查看他还小伞的单张画稿">
+          <img loading="lazy" src="25-%E4%BB%96%E8%BF%98%E5%B0%8F%E4%BC%9E.png" alt="25 他还小伞">
+        </a>
+        <div class="info">
+          <h2><span class="number">25</span> 他还小伞</h2>
+          <p class="rarity">稀有度 SR</p>
+          <p class="hook">踢到别人是“他还小”，踢到自己变成“都多大了”。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>造型</strong> 一把会护短的大花伞，伞面印着“他还小”，伞底伸出两条穿着发光鞋、闲不住的小短腿。伞柄是一张慈祥的笑脸。</p>
+            <p><strong>招牌动作</strong> 小脚一路踢着邻座的裤腿。人家刚开口说“小朋友”，伞就猛地撑开，把后半句话弹回去。</p>
+            <p><strong>破绽</strong> 列车一拐弯，小脚踢到了伞柄。伞面瞬间翻了个底朝天，露出里衬上四个大字“都多大了”。</p>
+            <p><strong>建议环境属性</strong> 座位 3、地铁 2、雨伞 1。</p>
+            <blockquote>“他还小，你跟他计较什……都多大了还踢人！”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-26">
+        <a class="art" href="26-%E5%BC%80%E8%83%AF%E5%9C%86%E8%A7%84.png" aria-label="查看开胯圆规的单张画稿">
+          <img loading="lazy" src="26-%E5%BC%80%E8%83%AF%E5%9C%86%E8%A7%84.png" alt="26 开胯圆规">
+        </a>
+        <div class="info">
+          <h2><span class="number">26</span> 开胯圆规</h2>
+          <p class="rarity">稀有度 R</p>
+          <p class="hook">屁股只坐半个座，两条腿把左右座位都占了。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>造型</strong> 乱发、圆眼、粉脸蛋，歪着脑袋露出三颗方牙。小红领带下是一枚黄色圆规螺丝。两条圆规腿一头是铅笔，一头是粉笔。</p>
+            <p><strong>招牌动作</strong> 屁股只占中间半个座，腿一张，左右两边都坐不了人。粉笔还在地上替自己划了道弧线。</p>
+            <p><strong>破绽</strong> 手机从裤兜滑落，两条腿在半空精准合拢，稳稳夹住。</p>
+            <p><strong>建议环境属性</strong> 座位 3、地铁 2、领带 1。</p>
+            <blockquote>“我这腿真合不上。刚才那是救手机。”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-28">
+        <a class="art" href="28-%E9%9F%AD%E8%8F%9C%E9%9A%90%E5%A3%AB.png" aria-label="查看韭菜隐士的单张画稿">
+          <img loading="lazy" src="28-%E9%9F%AD%E8%8F%9C%E9%9A%90%E5%A3%AB.png" alt="28 韭菜隐士">
+        </a>
+        <div class="info">
+          <h2><span class="number">28</span> 韭菜隐士</h2>
+          <p class="rarity">稀有度 N</p>
+          <p class="hook">把韭菜盒子藏进袋子吃，味道却跑遍车厢。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>原型</strong> 把韭菜盒子这类气味重的食物带进密闭车厢，觉得自己吃得够小心，旁人就闻不到。</p>
+            <p><strong>造型</strong> 白面团头顶扎着一小把韭菜，两手把塑料袋口收得只够露出一张嘴。金黄的韭菜盒子刚缺一角，两缕绿气就绕过它的脑袋，飘向两边捏着鼻子躲开的乘客。</p>
+            <p><strong>招牌动作</strong> 每咬一口就把袋口拧紧。下一口刚松手，攒了半站的味道一下子全跑了出来。</p>
+            <p><strong>破绽</strong> 它在袋子里偷偷咬了一口。车厢那头有人问：“韭菜鸡蛋的？”它下意识接了一句：“还放了虾皮。”</p>
+            <p><strong>建议环境属性</strong> 食品袋 3、地铁 2、座位 1。</p>
+            <blockquote>“我都躲袋子里吃了，你们咋知道的？”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-31">
+        <a class="art" href="31-%E8%93%9D%E7%89%99%E5%8F%9B%E5%BE%92.png" aria-label="查看蓝牙叛徒的单张画稿">
+          <img loading="lazy" src="31-%E8%93%9D%E7%89%99%E5%8F%9B%E5%BE%92.png" alt="31 蓝牙叛徒">
+        </a>
+        <div class="info">
+          <h2><span class="number">31</span> 蓝牙叛徒</h2>
+          <p class="rarity">稀有度 R</p>
+          <p class="hook">全车听完了，两只耳机才连上。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>造型</strong> 一对吵架后分居的无线耳机。左耳戴着指挥家的小领结，右耳抱着一根画着满格信号的假天线。</p>
+            <p><strong>招牌动作</strong> 主人把两只都塞好，听不清就一格格调高音量。它俩卖力挥手打拍子，全车人陪着听完了两遍《如何成为一个有神秘感的人》。</p>
+            <p><strong>破绽</strong> 主人终于发现手机一直在外放。刚按下暂停，两只耳机便手拉手宣布连接成功。</p>
+            <p><strong>建议环境属性</strong> 耳机 3、手机 2、地铁 1。</p>
+            <blockquote>“刚才大家听到的，才是原声。”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-34">
+        <a class="art" href="34-%E8%82%A1%E5%85%89%E6%BB%A1%E9%9D%A2.png" aria-label="查看股光满面的单张画稿">
+          <img loading="lazy" src="34-%E8%82%A1%E5%85%89%E6%BB%A1%E9%9D%A2.png" alt="34 股光满面">
+        </a>
+        <div class="info">
+          <h2><span class="number">34</span> 股光满面</h2>
+          <p class="rarity">稀有度 SR（暂定）</p>
+          <p class="hook">手机贴了防窥膜，满脸绿光还是泄了底。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>造型</strong> 白衬衫、松领带、黑眼圈的通勤族。身体用黑色细线勾勒，只有手机下沿到额头这一片是荧光绿。两片眼镜上各反着一截往下掉的绿线。马路系列的股民绿全身是绿色，这位只有打开行情时才会被照绿。</p>
+            <p><strong>招牌动作</strong> 坐下先瞄一眼左右，确定防窥膜管用，才小心翼翼点开股票。列车钻进隧道，漆黑的车窗里亮起一张绿脸。越往下滑，脸越绿。</p>
+            <p><strong>反转</strong> 他把屏幕扣在胸前，脸总算恢复正常。低头一看，白衬衫透出一大片绿光。</p>
+            <p><strong>建议环境属性</strong> 手机 3、车窗 3、地铁 2、座位 1。</p>
+            <blockquote>“我都贴防窥膜了，你怎么知道我亏了？”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-35">
+        <a class="art" href="35-%E6%89%93%E5%8D%A1%E5%87%BA%E7%AA%8D.png" aria-label="查看打卡出窍的单张画稿">
+          <img loading="lazy" src="35-%E6%89%93%E5%8D%A1%E5%87%BA%E7%AA%8D.png" alt="35 打卡出窍">
+        </a>
+        <div class="info">
+          <h2><span class="number">35</span> 打卡出窍</h2>
+          <p class="rarity">稀有度 SR（暂定）</p>
+          <p class="hook">分身已经打卡，本人还要再坐两站。</p>
+          <details>
+            <summary>完整设定</summary>
+            <p><strong>造型</strong> 一个抱着通勤包、睡得东倒西歪的打工人。胸前工牌里住着一个神采奕奕的迷你分身，衬衫熨得笔挺，头发梳得一丝不乱。两人靠一根能拉长的工牌绳连着。</p>
+            <p><strong>招牌动作</strong> 地铁从公司楼底穿过，手机刚亮起“可打卡”，分身就从工牌里弹出来，替还在打瞌睡的本体按下“上班打卡”。叮！分身端端正正坐上工位，本体被列车带着继续往前，工牌绳越拉越长。</p>
+            <p><strong>反转</strong> 同事问“你到公司了？帮我开下门。”他睁眼望了望线路图。</p>
+            <p><strong>建议环境属性</strong> 工牌 3、手机 3、线路图 2、地铁 2。打卡范围只是剧情设定，出没匹配无需定位。</p>
+            <blockquote>“我早到了。你等我再坐两站。”</blockquote>
+          </details>
+        </div>
+      </article>
+      <article class="card" id="bao-37">
+        <a class="art" href="37-%E8%85%BE%E7%A9%BA%E8%80%97%E5%AD%90.png" aria-label="查看腾空耗子的单张画稿">
+          <img loading="lazy" src="37-%E8%85%BE%E7%A9%BA%E8%80%97%E5%AD%90.png" alt="37 腾空耗子">
+        </a>
+        <div class="info">
+        <h2><span class="number">37</span> 腾空耗子</h2>
+        <p class="rarity">稀有度 R（暂定）</p>
+        <p class="hook">早高峰被挤得双脚离地，拼命往回跑，却第一个下了车。</p>
+        <details>
+          <summary>完整设定</summary>
+          <p><strong>造型</strong> 一只灰色小耗子，两只粉耳朵被挤得贴在脑门上。左右各挤来一个背包，夹住它圆滚滚的肚子。两条细线腿悬在半空，只有尾巴尖还碰着地。</p>
+          <p><strong>招牌动作</strong> 车门一开，人群托着它往外走。它瞪圆眼睛，两只小脚在半空里拼命往车厢里倒着蹬。</p>
+          <p><strong>反转</strong> 脚终于着地了。它低头一看，踩的是站台上的黄线。离公司还有六站。</p>
+          <p><strong>建议环境属性</strong> 拥挤 3、地铁 3、背包 2。</p>
+          <blockquote>“我不下！我都往回跑了！”</blockquote>
+        </details>
+      </div>
+    </article>
+    </section>
+    
+    <details class="extras">
+      <summary>同框彩蛋</summary>
+        <p><strong>本人还在路上</strong> 上车开早会机甲站着开了四十分钟早会，考勤显示“迟到”。旁边的打卡出窍睡了四十分钟，考勤显示“正常”。它俩隔着手机对视了一站。</p>
+        <p><strong>那一分钟去哪了</strong> 通勤一小时侠把最后一张“一分钟”车票藏进鞋底。上车开早会机甲开完早会，门禁判它迟到一分钟。两只宝贝隔着闸机对视。通勤一小时侠默默脱下了鞋。</p>
+    </details>
+  </main>
+</body>
+</html>

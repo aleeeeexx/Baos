@@ -74,49 +74,93 @@ function isCancel(err) {
  * 取一张照片。source: "camera" | "album"。
  * done(photo)：photo = { tempFilePath, width?, height?, size?, source, api }；取消或失败时 done(null, err)。
  */
-function pickPhoto(wxObj, source, done) {
+function pickPhoto(wxObj, source, done, isCurrent) {
   var finished = false;
+  var src = source === "album" ? "album" : "camera";
+  function active() { return !finished && (!isCurrent || isCurrent()); }
   function finish(photo, err) {
-    if (finished) return;
+    if (!active()) return;
     finished = true;
     done(photo, err);
   }
-  var src = source === "album" ? "album" : "camera";
 
-  function viaChooseImage() {
-    callWx(wxObj, "chooseImage", { count: 1, sizeType: ["compressed", "original"], sourceType: [src] }).then(
-      function (res) {
-        var p = res.tempFilePaths && res.tempFilePaths[0];
-        var f = res.tempFiles && res.tempFiles[0];
-        if (!p && f) p = f.path;
-        if (!p) return finish(null);
-        finish({ tempFilePath: p, size: f && f.size, source: src, api: "chooseImage" });
-      },
-      function (err) {
-        finish(null, err);
-      }
-    );
+  // Stay in the native callback so iOS receives the original user gesture.
+  function invoke(name, options, success, failure) {
+    var settled = false;
+    function once(callback) {
+      return function (value) {
+        if (settled || !active()) return;
+        settled = true;
+        callback(value || {});
+      };
+    }
+    options.success = once(success);
+    options.fail = once(failure);
+    options.complete = function (res) {
+      if (res && /:fail|:cancel/i.test(res.errMsg || "")) options.fail(res);
+    };
+    try {
+      var task = wxObj[name](options);
+      if (task && typeof task.then === "function") task.then(options.success, options.fail);
+    } catch (e) {
+      if (settled) throw e;
+      options.fail(e);
+    }
   }
+  function choose(name) {
+    if (!wxObj || typeof wxObj[name] !== "function") return finish(null, {code:"unsupported"});
+    var opts = { count: 1, sourceType: [src], sizeType: ["compressed"] };
+    if (name === "chooseMedia") opts.mediaType = ["image"];
+    invoke(name, opts, function (res) {
+      var f = (res.tempFiles && res.tempFiles[0]) || {};
+      var path = f.tempFilePath || f.path || (res.tempFilePaths && res.tempFilePaths[0]);
+      if (!path) return finish(null, {code:"missing_path"});
+      finish({ tempFilePath: path, width: f.width, height: f.height, size: f.size, source: src, api: name });
+    }, function (err) {
+      var msg = String(err.errMsg || err.message || "");
+      if (name === "chooseMedia" && !isCancel(err) && wxObj && typeof wxObj.chooseImage === "function" &&
+          (err.code === "unsupported" || /not support|unsupported|not a function|not implemented|不支持/i.test(msg))) {
+        return choose("chooseImage");
+      }
+      finish(null, err);
+    });
+  }
+  function open() {
+    var media = wxObj && typeof wxObj.chooseMedia === "function";
+    if (media && typeof wxObj.canIUse === "function" && typeof wxObj.chooseImage === "function") {
+      try { media = wxObj.canIUse("chooseMedia") !== false; } catch (e) {}
+    }
+    choose(media ? "chooseMedia" : "chooseImage");
+  }
+  if (wxObj && typeof wxObj.requirePrivacyAuthorize === "function") {
+    invoke("requirePrivacyAuthorize", {}, open, function (err) {
+      finish(null, {code:"privacy", errno:err.errno || err.errCode || err.code, errMsg:err.errMsg || err.message});
+    });
+  } else open();
+}
 
-  if (wxObj && typeof wxObj.chooseMedia === "function") {
-    callWx(wxObj, "chooseMedia", { count: 1, mediaType: ["image"], sourceType: [src], sizeType: ["compressed", "original"] }).then(
-      function (res) {
-        var f = res.tempFiles && res.tempFiles[0];
-        if (!f || !f.tempFilePath) return finish(null);
-        finish({ tempFilePath: f.tempFilePath, width: f.width, height: f.height, size: f.size, source: src, api: "chooseMedia" });
-      },
-      function (err) {
-        // 用户取消：不重试
-        if (isCancel(err)) return finish(null, err);
-        // 接口不支持（例如基础库过低）：退回 wx.chooseImage
-        var msg = String((err && (err.errMsg || err.message)) || "");
-        if ((err && err.code === "unsupported") || /not support|not a function|不支持/i.test(msg)) return viaChooseImage();
-        finish(null, err);
-      }
-    );
-  } else {
-    viaChooseImage();
+function pickerMessage(source, err) {
+  var name = source === "camera" ? "相机" : "相册";
+  var msg = String(err.errMsg || err.message || "");
+  var code = Number(err.errno || err.errCode || err.code);
+  var suffix = isFinite(code) && code ? "（" + code + "）" : "";
+  if (code === 1026 || /privacy api banned|open official popup/i.test(msg)) {
+    return "微信限制了小游戏的隐私接口，请开发者检查公众平台的隐私授权弹窗和用户隐私保护指引。" + suffix;
   }
+  if (code === 112 || /not declared|未声明|未配置/i.test(msg)) {
+    return "小游戏还没在微信隐私保护指引中声明使用所选照片，请联系开发者。" + suffix;
+  }
+  if (err.code === "privacy" || /privacy|隐私/i.test(msg)) {
+    return "微信隐私授权未完成。请重试并查看隐私保护指引，确认同意后再选照片。" + suffix;
+  }
+  if (/permission|auth|denied|deny|拒绝|权限/i.test(msg)) {
+    return "无法访问" + name + "。请检查手机设置中微信的" + (source === "camera" ? "相机" : "照片") + "权限，以及小游戏的授权设置。" + suffix;
+  }
+  if (err.code === "missing_path") return "微信没有返回照片，请重新选择。";
+  if (err.code === "unsupported" || /not support|unsupported|不支持/i.test(msg)) {
+    return "当前微信版本不支持打开" + name + "，请更新微信后重试。" + suffix;
+  }
+  return "微信未能打开" + name + "，请重试。" + suffix;
 }
 
 function getImageInfo(wxObj, src) {
@@ -529,12 +573,113 @@ function exportImageBytesInner(wxObj, src, maxEdge) {
   });
 }
 
+// Direct CloudBase calls carry a base64 string in JSON. Never send the original
+// as an unchecked fallback, even when the native image-info API is absent.
+// 70 KiB expands to 95,576 base64 characters, leaving space for the
+// function envelope within a conservative 100 KB transport budget.
+var DIRECT_MAX_BYTES = 70 * 1024;
+
+function directImage(bytes) {
+  var mime = bytes && bytes.byteLength && sniffImageMime(bytes);
+  if (!mime) throw Object.assign(new Error("无法编码照片"), { code: "encode" });
+  if (bytes.byteLength > DIRECT_MAX_BYTES) throw Object.assign(new Error("照片过大"), { code: "size" });
+  return { bytes: bytes, mime: mime };
+}
+
+function directCanvasBytes(wxObj, canvas) {
+  function fromDataUrl() {
+    var url = canvasToDataUrl(canvas);
+    if (!url) throw Object.assign(new Error("无法导出照片"), { code: "encode" });
+    return directImage(decodeBase64ToArrayBuffer(url));
+  }
+  // In some Mini Game runtimes toDataURL always produces PNG. Prefer explicit
+  // JPEG export; retain the in-memory route when a temp file cannot be read.
+  if (typeof canvas.toTempFilePath !== "function") return Promise.resolve().then(fromDataUrl);
+  return callWx(canvas, "toTempFilePath", {
+    x: 0, y: 0, width: canvas.width, height: canvas.height,
+    destWidth: canvas.width, destHeight: canvas.height, fileType: "jpg", quality: 0.74
+  }).then(function (res) {
+    if (!res.tempFilePath) throw new Error("没有临时文件");
+    return readFile(wxObj, res.tempFilePath);
+  }).then(directImage).catch(function (err) {
+    if (err && err.code === "size") throw err;
+    return fromDataUrl();
+  });
+}
+
+function prepareDirectPhoto(wxObj, photo, options) {
+  var src = typeof photo === "string" ? photo : photo && (photo.tempFilePath || photo.path);
+  if (!src) return Promise.reject({ code: "missing_path" });
+  var stopped = false;
+  function checkActive() {
+    if (stopped || options.control.cancelled) throw { code: "cancelled" };
+  }
+  function rasterize() {
+    checkActive();
+    var converted = false;
+    return loadDrawableImage(wxObj, src).catch(function () {
+      checkActive();
+      // Native compression can decode some camera formats that Image cannot.
+      converted = true;
+      return callWx(wxObj, "compressImage", { src: src, quality: 85 }).then(function (res) {
+        checkActive();
+        if (!res.tempFilePath) throw new Error("照片转换失败");
+        return loadDrawableImage(wxObj, res.tempFilePath);
+      });
+    }).then(function (loaded) {
+      checkActive();
+      var target = fitSize(loaded.width, loaded.height, MAX_EDGE);
+      var canvas = createDrawCanvas(wxObj, target.width, target.height);
+      if (!canvas) throw { code: "encode" };
+      function draw() {
+        checkActive();
+        var ctx = canvas.getContext("2d");
+        if (!ctx) throw { code: "encode" };
+        ctx.drawImage(loaded.img, 0, 0, canvas.width, canvas.height);
+        return directCanvasBytes(wxObj, canvas).then(function (packed) {
+          packed.aligned = !converted;
+          return packed;
+        }, function (err) {
+          checkActive();
+          if (!err || err.code !== "size" || Math.max(canvas.width, canvas.height) <= 160) throw err;
+          canvas.width = Math.max(1, Math.floor(canvas.width * 0.7));
+          canvas.height = Math.max(1, Math.floor(canvas.height * 0.7));
+          return draw();
+        });
+      }
+      return draw();
+    }, function () {
+      checkActive();
+      throw { code: "decode" };
+    });
+  }
+  var prep;
+  if (!options.alignPhoto && wxObj && typeof wxObj.getImageInfo === "function") {
+    prep = compressPhotoInner(wxObj, src, {}).then(function (c) {
+      checkActive();
+      return readFile(wxObj, c.path);
+    }).then(directImage).catch(rasterize);
+  } else {
+    prep = Promise.resolve().then(rasterize);
+  }
+  return withTimeout(prep, options.timeoutMs || COMPRESS_TIMEOUT_MS).then(function (packed) {
+    checkActive();
+    return packed;
+  }, function (err) {
+    stopped = true;
+    throw err;
+  });
+}
+
 module.exports = {
   MAX_EDGE: MAX_EDGE,
+  DIRECT_MAX_BYTES: DIRECT_MAX_BYTES,
+  prepareDirectPhoto: prepareDirectPhoto,
   JPEG_QUALITY: JPEG_QUALITY,
   COMPRESS_TIMEOUT_MS: COMPRESS_TIMEOUT_MS,
   fitSize: fitSize,
   pickPhoto: pickPhoto,
+  pickerMessage: pickerMessage,
   compressPhoto: compressPhoto,
   exportDisplayFile: function (wxObj, src, timeoutMs) {
     return withTimeout(resizeWithCanvas(wxObj, src, null), timeoutMs || COMPRESS_TIMEOUT_MS);

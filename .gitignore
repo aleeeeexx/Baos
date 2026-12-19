@@ -6,3 +6,9 @@ project.private.config.json
 *.local
 .idea/
 .vscode/
+
+# WeChat Mini Game release tools and local upload keys
+minigame/node_modules/
+minigame/.ci-output/
+minigame/.wechat-local/
+private.wx*.key

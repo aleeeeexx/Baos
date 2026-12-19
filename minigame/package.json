@@ -1,0 +1,13 @@
+{
+  "name": "baos-wechat-minigame",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "release:check": "node scripts/release.cjs check",
+    "release:preview": "node scripts/release.cjs preview",
+    "release:upload": "node scripts/release.cjs upload"
+  },
+  "devDependencies": {
+    "miniprogram-ci": "2.1.31"
+  }
+}

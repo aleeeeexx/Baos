@@ -600,6 +600,7 @@ test("小游戏客户端代码和云函数代码中没有 API Key，客户端不
   const files = [];
   const walk = (d) => {
     for (const f of fs.readdirSync(d)) {
+      if (["node_modules", ".ci-output", ".wechat-local"].includes(f)) continue;
       const p = path.join(d, f);
       if (fs.statSync(p).isDirectory()) walk(p);
       else files.push(p);
@@ -616,10 +617,53 @@ test("小游戏客户端代码和云函数代码中没有 API Key，客户端不
     assert.doesNotMatch(src, /\b[0-9a-f]{32}\.[A-Za-z0-9]{16}\b/, f);
     if (realKey) assert.ok(!src.includes(realKey), f + " 含有本机的真实 Key");
   }
-  const clientFiles = files.filter((f) => f.startsWith(MINIGAME) && !/[\\/](tools|tests)[\\/]/.test(f));
+  const clientFiles = files.filter((f) => {
+    const relative = path.relative(MINIGAME, f);
+    return relative === "game.js" || relative.startsWith("src" + path.sep);
+  });
   assert.ok(clientFiles.length >= 5);
   for (const f of clientFiles) {
     const src = fs.readFileSync(f, "utf8");
     assert.doesNotMatch(src, /ZHIPU_API_KEY|DASHSCOPE_API_KEY|VL_API_KEY|\.secrets/, f + " 客户端不应接触 Key");
   }
+});
+
+test("微信直传压缩图不会写云存储，服务端核验身份并按实例限频", async () => {
+  const env = { SCAN_DIRECT_APPID: "wx-test", VL_API_KEY: FAKE_KEY };
+  const wx = makeClientWx();
+  let calls = 0;
+  const data = { photo: PNG.toString("base64"), APPID: env.SCAN_DIRECT_APPID, OPENID: "forged" };
+  const deps = { env, cloud: { getWXContext: () => ({}) },
+    fetch: reply({ environment: "地铁", tags: ["地铁"], confidence: 0.91, objects: [] }) };
+  assert.equal((await scanFn.main(data, {}, deps)).statusCode, 403);
+  deps.cloud.getWXContext = () => ({ APPID: "other", OPENID: "id1" });
+  assert.equal((await scanFn.main(data, {}, deps)).statusCode, 403);
+  deps.cloud.getWXContext = () => ({ APPID: env.SCAN_DIRECT_APPID, OPENID: "id1" });
+  for (const bad of [{ imageBase64: data.photo }, { fileID: "cloud://env.bucket/scan/1733900000001-1.jpg" }, {photo: "a".repeat(983044)}]) {
+    assert.equal((await scanFn.main(bad, {}, deps)).statusCode, 400);
+  }
+  let sent;
+  wx.cloud = { callFunction(request) {
+    calls++;
+    sent = request;
+    scanFn.main(request.data, {}, deps).then(result => request.success({ result }), request.fail);
+  }};
+  const rec = recognize.createRecognizer(wx, {backend:"cloud", directPhoto:true, cloudEnv:"test"});
+  const out = await rec("wxfile://small.png");
+  assert.equal(calls, 1);
+  assert.equal(sent.name, "scan");
+  assert.equal(sent.config.env, "test");
+  assert.deepEqual(sent.data, {photo: data.photo});
+  assert.equal(out.result.environment, "地铁");
+  assert.equal((await scanFn.main(data, {}, deps)).statusCode, 429);
+  assert.equal(wx.requests.length, 0);
+});
+test("微信直传超时不会改走本地接口或再次发送", async () => {
+  const wx = makeClientWx();
+  let calls = 0;
+  wx.cloud = { callFunction() { calls++; }};
+  const rec = recognize.createRecognizer(wx, {backend:"cloud", directPhoto:true, cloudEnv:"test", timeoutMs:20});
+  assert.equal((await rec("wxfile://small.png")).reason,"timeout");
+  assert.equal(calls, 1);
+  assert.equal(wx.requests.length, 0);
 });

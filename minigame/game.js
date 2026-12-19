@@ -220,10 +220,8 @@
   }
 
   /** Phase 4 默认取图：wx.chooseMedia 拍照 / 从相册选择。 */
-  function defaultPicker(source, done) {
-    photoMod.pickPhoto(getWx(), source, function (photo) {
-      done(photo);
-    });
+  function defaultPicker(source, done, isCurrent) {
+    photoMod.pickPhoto(getWx(), source, done, isCurrent);
   }
 
   function Game() {
@@ -241,6 +239,7 @@
     this.lastTap = null;
     this.screen = { id: "home" };
     this.albumSeries = "地铁";
+    this.wxConsent = null;
     this.dialog = null;
     this.afterDialog = null; // 关闭提示框后才执行的动作（逃走页「看视频再试」，与浏览器版 alert 关闭后再继续一致）
     this.catch = null;
@@ -394,10 +393,79 @@
     this.canvas.height = Math.round(s.height * s.dpr);
   };
 
+  // Local onboarding is not a WeChat privacy decision. Resolve only a real
+  // WeChat request, from a tap on its own consent overlay.
+  Game.prototype.requestWxConsent = function (resolve) {
+    if (typeof resolve !== "function") return;
+    if (this.wxConsent) {
+      if (this.wxConsent.resolve !== resolve) resolve({ event: "disagree" });
+      return;
+    }
+    var request = this.wxConsent = { resolve: resolve, readFailed: false };
+    this.touch = null;
+    this.render();
+    try {
+      resolve({ event: "exposureAuthorization" });
+    } catch (e) {
+      if (this.wxConsent === request) this.finishWxConsent(false);
+    }
+  };
+
+  Game.prototype.openWxContract = function () {
+    var self = this;
+    var request = this.wxConsent;
+    var wx = getWx();
+    function fail() {
+      if (!request || request !== self.wxConsent) return;
+      request.readFailed = true;
+      self.render();
+    }
+    if (!wx || typeof wx.openPrivacyContract !== "function") return fail();
+    try {
+      wx.openPrivacyContract({
+        fail: fail,
+        success: function () {
+          if (!request || request !== self.wxConsent) return;
+          request.readFailed = false;
+          self.render();
+        },
+      });
+    } catch (e) { fail(); }
+  };
+
+  Game.prototype.finishWxConsent = function (agree) {
+    var request = this.wxConsent;
+    if (!request || (agree && request.readFailed)) return;
+    this.wxConsent = null;
+    var picker = this.pendingPicker;
+    if (!agree && picker) {
+      clearTimeout(picker.timer);
+      this.pendingPicker = null;
+    }
+    try {
+      request.resolve({ event: agree ? "agree" : "disagree" });
+    } catch (e) {
+      if (picker && this.pendingPicker === picker) {
+        clearTimeout(picker.timer);
+        this.pendingPicker = null;
+      }
+      this.showDialog("微信未能完成授权，请稍后再试。");
+      return;
+    }
+    this.render();
+  };
+
   Game.prototype.bindEvents = function () {
     var self = this;
     var wx = getWx();
     if (!wx) return;
+    if (typeof wx.onNeedPrivacyAuthorization === "function") {
+      try {
+        wx.onNeedPrivacyAuthorization(function (resolve) { self.requestWxConsent(resolve); });
+      } catch (e) {
+        // Older clients may expose a stub. Keep the native authorization check.
+      }
+    }
     function guard(fn) {
       return function (e) {
         try {
@@ -510,7 +578,7 @@
   };
 
   Game.prototype.overlayOpen = function () {
-    return !!this.dialog || this.privacyVisible();
+    return !!this.wxConsent || !!this.dialog || this.privacyVisible();
   };
 
   Game.prototype.privacyVisible = function () {
@@ -738,6 +806,8 @@
   // ---------------- 导航与流程（对照 main.ts） ----------------
 
   Game.prototype.go = function (next) {
+    if (this.wxConsent) this.finishWxConsent(false);
+    if (this.pendingPicker) clearTimeout(this.pendingPicker.timer);
     this.pendingPicker = null;
     if (this.scanControl) {
       this.scanControl.cancel();
@@ -766,6 +836,12 @@
   };
 
   Game.prototype.onAction = function (id, b) {
+    if (this.wxConsent) {
+      if (id === "wx-contract") this.openWxContract();
+      else if (id === "wx-agree") this.finishWxConsent(true);
+      else if (id === "wx-decline") this.finishWxConsent(false);
+      return;
+    }
     var self = this;
     var s = this.screen;
     if (id === "skip-lasso" && s.id === "lasso") return this.go(s.result);
@@ -948,18 +1024,31 @@
   /** 扫描页：拍照 / 从相册选择 */
   Game.prototype.pickPhoto = function (source) {
     var self = this;
-    if (this.pendingPicker || this.screen.id !== "scan") return;
-    var ticket = this.pendingPicker = {};
-    function done(photo) {
-      if (self.pendingPicker !== ticket) return;
+    if (this.screen.id !== "scan" || (this.pendingPicker && !this.pendingPicker.retry)) return;
+    var ticket = this.pendingPicker = { source: source, retry: false };
+    function current() { return self.pendingPicker === ticket; }
+    // A real camera session may be long. Keep its callback valid until the
+    // player explicitly retries or leaves, even after buttons are unlocked.
+    ticket.timer = setTimeout(function () {
+      if (!current()) return;
+      ticket.retry = true;
+      if (!self.hidden) self.render();
+    }, 8000);
+    this.render();
+    function done(photo, err) {
+      if (!current()) return;
+      clearTimeout(ticket.timer);
       self.pendingPicker = null;
-      if (!photo) return;
-      self.startRecognize(photo, source);
+      if (photo) return self.startRecognize(photo, source);
+      if (err && (err.code === "privacy" || !photoMod.isCancel(err))) {
+        return self.showDialog(photoMod.pickerMessage(source, err));
+      }
+      self.render();
     }
     try {
-      this.picker(source, done);
+      this.picker(source, done, current);
     } catch (e) {
-      done(null);
+      done(null, e);
     }
   };
 
@@ -1016,7 +1105,7 @@
         self.finishRecognize(outcome, token);
       },
       function () {
-        self.finishRecognize({ ok: false, reason: "network", message: "网络连接失败" }, token);
+        self.finishRecognize({ ok: false, reason: "server", message: "识别流程异常（C02）" }, token);
       }
     );
   };
@@ -1607,6 +1696,37 @@
     this.weeklyTimer = t;
   };
 
+  Game.prototype.renderWxConsent = function () {
+    var ctx = this.ctx;
+    var W = DESIGN_WIDTH, H = this.designHeight;
+    var mw = W - 40, x = 20, pad = 18, inner = mw - pad * 2;
+    this.overlayButtons = [];
+    ctx.fillStyle = "rgba(29,37,70,0.48)";
+    ctx.fillRect(0, 0, W, H);
+    var message = this.wxConsent.readFailed
+      ? "微信暂时无法打开隐私保护指引。请重试查看，或点「不同意」返回。"
+      : "你拍摄或选择的照片会压缩后发送给云端和智谱 AI，用于识别场景、寻找宝贝。我们不分析人脸。仅当你选择保存合影时，才会写入相册。";
+    setFont(ctx, 14, false);
+    var lines = wrapText(ctx, message, inner);
+    var height = 176 + lines.length * 21;
+    var y = (H - height) / 2;
+    roundRectPath(ctx, x, y, mw, height, 18);
+    ctx.fillStyle = COLORS.panel;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLORS.border;
+    ctx.stroke();
+    this.text("隐私保护提示", x + pad, y + 30, 20, COLORS.text, "left", true);
+    for (var i = 0; i < lines.length; i++) {
+      this.text(lines[i], x + pad, y + 64 + 21 * i, 14, COLORS.text, "left");
+    }
+    var bottom = y + height;
+    this.drawButton("wx-contract", "查看《宝的梦隐私保护指引》", x + pad, bottom - 117, inner, 42, "ghost", { overlay: true, size: 14 });
+    var half = (inner - 12) / 2;
+    this.drawButton("wx-decline", "不同意", x + pad, bottom - 64, half, 46, "secondary", { overlay: true, size: 16 });
+    this.drawButton("wx-agree", "同意", x + pad + half + 12, bottom - 64, half, 46, "primary", { overlay: true, size: 16, disabled: this.wxConsent.readFailed });
+  };
+
   Game.prototype.renderPrivacy = function () {
     var ctx = this.ctx;
     var W = DESIGN_WIDTH;
@@ -1673,9 +1793,15 @@
     ctx.restore();
     doodle.fit(ctx, this.images.camera, W / 2 - 94, frameTop + 10, 188, frameH - 20);
     var by = frameTop + frameH + 14;
-    this.drawButton("camera", "拍照", inner, by, innerW, 54, "primary");
-    this.drawButton("pick-album", "从相册选一张", inner, by + 64, innerW, 50, "secondary");
-    this.text("今日剩余扫描 " + this.refreshRemainingScans() + " 次 · 照片用于识别和本轮展示", W / 2, by + 64 + 50 + 20, 12, COLORS.muted);
+    var pending = this.pendingPicker;
+    var busy = pending && !pending.retry;
+    var camera = busy && pending.source === "camera" ? "正在打开相机…" : "拍照";
+    var album = busy && pending.source === "album" ? "正在打开相册…" : "从相册选一张";
+    this.drawButton("camera", camera, inner, by, innerW, 54, "primary", { disabled: !!busy });
+    this.drawButton("pick-album", album, inner, by + 64, innerW, 50, "secondary", { disabled: !!busy });
+    var hint = pending && pending.retry ? "微信还没有返回照片，可以再次点击重试" :
+      "今日剩余扫描 " + this.refreshRemainingScans() + " 次 · 照片用于识别和本轮展示";
+    this.text(hint, W / 2, by + 64 + 50 + 20, 12, COLORS.muted);
   };
 
   Game.prototype.renderRecognizing = function () {
@@ -2264,6 +2390,7 @@
     }
     if (this.dialog) this.renderDialog();
     this.renderStorageNotice();
+    if (this.wxConsent) this.renderWxConsent();
     var noticeSt = this.storageStatus();
     this.drawnStorageNotice = this.storageNoticeRect && noticeSt ? String(noticeSt.message || "") : "";
     this.ensureAnimation();

@@ -2,7 +2,13 @@
 
 正式环境把视觉模型 API Key、抽怪与收录都放在云函数里，**不要写进客户端**。
 
-## scan（Phase 4 已实现，尚未部署）
+## scan 微信体验版
+
+当服务端设置 `SCAN_DIRECT_APPID`、发版脚本设置 `BAOS_WECHAT_DIRECT_PHOTO=1` 时，客户端将最长边 1024 像素、大小不超过 720 KiB 的压缩照片编码到 `{ photo }` 直接调用 `scan`，无需创建存储桶。服务端只接受匹配 AppID 且带微信 OPENID 的请求，忽略请求中自报的身份。每个运行实例对同一 OPENID 设 3 秒间隔，不能代替全局配额。照片不写入应用云存储，识别时会发送给已配置的视觉模型供应商。不要开启请求体日志。
+
+使用事件云函数、Node.js 20.19、入口 `index.main`、256 MB 内存、32 秒超时。在独立部署目录从锁文件 `npm ci --ignore-scripts` 后连同依赖上传。体验环境使用 `SCAN_PROVIDER=zhipu`、`SCAN_MODEL_TIMEOUT_MS=24000`，仅在云端注入 `ZHIPU_API_KEY`。没有微信上下文的 CLI 调用预期返回 `403 wechat_required`。用真机测试拍照成功、失败不扣次数以及重试。
+
+## scan 原有云存储模式（未设置 SCAN_DIRECT_APPID）
 
 `scan/` 按本地识别后端 [`game/server/scan-api.mjs`](../game/server/scan-api.mjs) 的规则实现：
 
@@ -22,7 +28,7 @@
 
 本地测试：`node --test minigame/tests/phase4.test.mjs minigame/tests/photo-anchors.test.mjs`（使用模拟的云存储和模拟的模型响应，不调用真实模型）。
 
-**状态：未部署到微信云开发。** 部署前需要开通云开发、上传 `scan` 云函数并安装 `wx-server-sdk`、在云开发环境变量中配置 Key、在小游戏里 `wx.cloud.init`。
+部署前需要开通云开发、上传 `scan` 云函数并安装 `wx-server-sdk`、在云开发环境变量中配置 Key、在小游戏里 `wx.cloud.init`。
 
 ## 其它计划中的函数
 
@@ -36,9 +42,9 @@
 ## 小游戏端如何调用识别
 
 - 开发默认：小游戏用 `wx.request` 把压缩后的照片 POST 到本地识别后端 `http://127.0.0.1:5173/api/scan`（`cd game && npm run dev`）。Key 只在本地后端。
-- 正式：设置 `__BAOS_OPTIONS__.scan = { backend: "cloud" }`，走云存储上传 + 云函数 `scan`（尚未部署）。
+- 正式：设置 `__BAOS_OPTIONS__.scan = { backend: "cloud" }`，走云存储上传 + 云函数 `scan`（云存储模式）。
 
-## Phase 5 收紧（尚未部署）
+## Phase 5 收紧（云存储模式）
 
 - `scan` 只处理小游戏上传到 `scan/` 目录、文件名形如 `<时间戳>-<随机数>.<扩展名>` 的 `fileID`（与客户端 `recognize.js` 生成的 `cloudPath` 一致）。其它 `fileID` 返回 `bad_request`，不下载也不删除，避免调用方借云函数删除任意云存储文件。
 - `imageBase64` 默认关闭；仅本地联调时设置环境变量 `SCAN_ALLOW_BASE64=1` 才接受。正式部署不要设置它。

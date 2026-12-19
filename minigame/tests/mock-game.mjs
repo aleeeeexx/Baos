@@ -24,7 +24,7 @@ function makeCtx(canvas) {
   return ctx;
 }
 
-export function bootGame(nowRef = { t: Date.now() }, options = {}) {
+export function bootGame(nowRef = { t: Date.now() }, options = {}, wxOverrides = {}) {
   const store = new Map([["baos_privacy_ok_v2", "1"]]);
   const handlers = { start: [], end: [] };
   const main = { width: 375, height: 667 };
@@ -50,6 +50,7 @@ export function bootGame(nowRef = { t: Date.now() }, options = {}) {
     setStorageSync: (k, v) => store.set(k, String(v)),
     removeStorageSync: (k) => store.delete(k),
   };
+  Object.assign(wx, wxOverrides);
   const sandbox = {
     wx,
     console,
@@ -77,7 +78,7 @@ export function bootGame(nowRef = { t: Date.now() }, options = {}) {
   load(path.join(MINIGAME, "game.js"));
   const g = sandbox.__BAOS_GAME__;
   const tap = (id) => {
-    const b = g.buttons.find((x) => x.id === id);
+    const b = g.overlayButtons.find((x) => x.id === id) || g.buttons.find((x) => x.id === id);
     assert.ok(b, "找不到按钮 " + id + "，当前页面 " + g.screen.id);
     const x = (b.x + b.w / 2) * g.scale;
     const y = (b.y + b.h / 2) * g.scale;

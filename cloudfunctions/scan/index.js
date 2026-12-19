@@ -1,8 +1,7 @@
 /**
  * 云函数 scan：接收压缩照片 → 调视觉模型 → 返回 { scene, confidence, objects } → 删除照片。
  *
- * 状态：代码已实现，可在本地用模拟的云存储和模拟的模型响应测试；
- *       **尚未部署到微信云开发**（当前开发环境没有云开发环境，也没有微信开发者工具）。
+ * SCAN_DIRECT_APPID 启用微信身份校验及压缩照片直传，关闭 fileID 和本地测试入口。
  *
  * 输入 event（二选一）：
  *   { fileID }        小游戏先用 wx.cloud.uploadFile 把压缩后的照片传到云存储 scan/ 目录，再调用本函数。
@@ -89,6 +88,9 @@ async function main(event, context, deps) {
   deps = deps || {};
   event = event || {};
   var env = deps.env || process.env;
+  if (env.SCAN_DIRECT_APPID) {
+    return require("./direct").scan(event, deps.cloud || getCloud(), env, deps.fetch);
+  }
   var log = deps.log || function () {};
   var rawFileID = typeof event.fileID === "string" && event.fileID ? event.fileID : "";
   // 只处理本游戏上传到 scan/ 目录的照片；其它 fileID 不下载、不删除
