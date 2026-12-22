@@ -1,0 +1,26 @@
+{
+  "出场动画": {
+    "frames": 50,
+    "hold": 600,
+    "columns": 10,
+    "width": 400,
+    "height": 360,
+    "fps": 20
+  },
+  "捕捉成功动画": {
+    "frames": 90,
+    "hold": 750,
+    "columns": 10,
+    "width": 400,
+    "height": 360,
+    "fps": 20
+  },
+  "捕捉失败动画": {
+    "frames": 70,
+    "hold": 450,
+    "columns": 10,
+    "width": 400,
+    "height": 360,
+    "fps": 20
+  }
+}

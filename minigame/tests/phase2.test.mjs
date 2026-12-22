@@ -96,7 +96,7 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 // ---------- 1. 内容表 ----------
 test("内容表：角色数量、字段、场景、稀有度、刷新权重、捕捉成功区比例与浏览器版一致", () => {
   assert.equal(M.data.CREATURES.length, B.data.CREATURES.length);
-  assert.equal(M.data.CREATURES.length, 21);
+  assert.equal(M.data.CREATURES.length, 23);
   assert.deepEqual(plain(M.data.CREATURES), plain(B.data.CREATURES));
   assert.deepEqual(plain(M.data.CATCH_ZONE_RATIO), plain(B.data.CATCH_ZONE_RATIO));
   assert.deepEqual(plain(M.data.SCENE_LABEL), plain(B.data.SCENE_LABEL));
@@ -274,13 +274,13 @@ test("百宝册：收录、重复计数、进度文字与存储内容同浏览�
     const mOut = steps.map(([id, sc]) => plain(album.addCatch(id, sc)));
     assert.deepEqual(mOut, bOut);
     assert.equal(album.progressText(), bProg);
-    assert.equal(album.progressText(), "3 / 21");
+    assert.equal(album.progressText(), "3 / 23");
     assert.equal(album.ownedCount(), bOwned);
     assert.deepEqual(storage._dump(), bStore);
     assert.deepEqual(plain(album.loadAlbum()), plain(B.album.loadAlbum()));
 
     const again = M.album.createAlbum({ storage });
-    assert.equal(again.progressText(), "3 / 21");
+    assert.equal(again.progressText(), "3 / 23");
 
     memLS.setItem("baos_album_v1", "xxx");
     const bBad = plain(B.album.loadAlbum());
@@ -342,7 +342,7 @@ test("逻辑模块不依赖 DOM、document、localStorage、window", () => {
 
 // ---------- 8. 扣次数规则：对照浏览器版界面 ----------
 let server, browser, baseUrl;
-const chrome = ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => fs.existsSync(p));
+const chrome = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => fs.existsSync(p));
 
 async function waitFor(url, ms = 20000) {
   const t = Date.now();
@@ -412,6 +412,8 @@ const OUTCOMES = {
   office_plain: { mock: { status: 200, body: office }, outcome: { ok: true, result: office } },
   office_located: { mock: { status: 200, body: withKeyboard }, outcome: { ok: true, result: withKeyboard } },
   success_subway: { mock: { status: 200, body: { environment: "地铁", creatureId: "dianche-zhi-lang", reason: "模拟选角", confidence: 0.9, objects: [] } }, outcome: { ok: true, result: { environment: "地铁", creatureId: "dianche-zhi-lang", reason: "模拟选角", confidence: 0.9, objects: [] } } },
+  success_door: { mock: { status: 200, body: { environment: "地铁", creatureId: "dangmen-xie", reason: "地铁车门被行李挡住", confidence: 0.9, objects: [] } }, outcome: { ok: true, result: { environment: "地铁", creatureId: "dangmen-xie", reason: "地铁车门被行李挡住", confidence: 0.9, objects: [] } } },
+  success_gate: { mock: { status: 200, body: { environment: "地铁", creatureId: "zhaji-daitou-e", reason: "地铁闸机前有人排队", confidence: 0.9, objects: [] } }, outcome: { ok: true, result: { environment: "地铁", creatureId: "zhaji-daitou-e", reason: "地铁闸机前有人排队", confidence: 0.9, objects: [] } } },
   success_rider: { mock: { status: 200, body: { environment: "马路", creatureId: "tiedan-jiche-xia", reason: "模拟选角", confidence: 0.8, objects: ["delivery_rider"] } }, outcome: { ok: true, result: { environment: "马路", creatureId: "tiedan-jiche-xia", reason: "模拟选角", confidence: 0.8, objects: ["delivery_rider"] } } },
   unknown: { mock: { status: 200, body: { environment: "无法判断", creatureId: null, reason: "模拟选角", confidence: 0.2, objects: [] } }, outcome: { ok: true, result: { environment: "无法判断", creatureId: null, reason: "模拟选角", confidence: 0.2, objects: [] } } },
   missing_id: { mock: { status: 200, body: { environment: "地铁", tags: ["地铁"] } }, outcome: { ok: false, reason: "server" } },

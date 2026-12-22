@@ -608,7 +608,7 @@ test("启动时所有读取一直失败：不写入新的每日次数，不覆�
   const before = JSON.stringify(data);
   const wx = fakeWxReadable(data, { getThrows: true });
   const svc = servicesMod.createServices(wx);
-  assert.equal(svc.album.progressText(), "0 / 21", "读不到时本次运行暂时显示为空（读取失败期间的临时显示）");
+  assert.equal(svc.album.progressText(), "0 / 23", "读不到时本次运行暂时显示为空（读取失败期间的临时显示）");
   svc.remainingScans();
   assert.equal(JSON.stringify(data), before, "启动后存储内容不变");
   assert.deepEqual(wx.log.sets, [], "读取失败时不应写入任何记录");
@@ -660,7 +660,7 @@ test("启动时所有读取失败、期间没有新进度：恢复后重新进�
   s2.remainingScans();
   wx2.opts.getThrows = false;
   assert.equal(s2.remainingScans(), 2);
-  assert.equal(s2.album.progressText(), "1 / 21");
+  assert.equal(s2.album.progressText(), "1 / 23");
   const re = servicesMod.createServices(fakeWxReadable(data2));
   assert.equal(re.remainingScans(), 2);
   assert.equal(re.album.loadAlbum()["niu-ma"].count, 2);

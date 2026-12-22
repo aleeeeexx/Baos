@@ -1,0 +1,20 @@
+{
+  "捕捉成功动画": {
+    "frames": 180,
+    "hold": 700,
+    "poster": 100,
+    "width": 560,
+    "height": 400,
+    "columns": 10,
+    "fps": 20
+  },
+  "捕捉失败动画": {
+    "frames": 100,
+    "hold": 500,
+    "poster": 46,
+    "width": 560,
+    "height": 400,
+    "columns": 10,
+    "fps": 20
+  }
+}

@@ -1,0 +1,48 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>地铁 09 · 挡门蟹｜物料审阅</title>
+<style>
+body{max-width:1150px;margin:auto;padding:32px 4vw;background:#f6f5ef;color:#203732;font:15px/1.6 system-ui}a{color:#146759}h1{margin:12px 0 0}h2{font-size:20px;margin:30px 0 10px}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:16px}article{background:white;padding:16px;border-radius:16px;border:1px solid #dde3dc}img,canvas{display:block;width:100%;height:245px;object-fit:contain;margin-bottom:10px}canvas{height:auto;background:#f0f5f3;border-radius:9px}button{border:none;border-radius:7px;background:#165e53;color:white;font:inherit;padding:6px 14px;cursor:pointer}input{display:block;width:100%;margin:12px 0;accent-color:#165e53}output{float:right}article a{display:block}small{color:#587268}h1 small{font-size:15px}
+</style>
+<a href="../../角色审稿册.html#subway-09">← 返回角色审稿册</a>
+<h1>挡门蟹　<small>地铁 09　/　R　/　完全定稿</small></h1>
+<p>“我又不下，你挤我干嘛？”　·　成功场景第五稿、分享海报第二稿已定稿。出场动画、第六稿捕捉结果动画和派生图均已确认。普通扫描已配置，待发布验证。</p>
+<h2>动作预览　<small>20 帧 / 秒 · 拖动滑块逐帧检查</small></h2>
+<p>成功 · 乘客一脚把挡门蟹踢进网，终于能下车了。<br>失败 · 扭来扭去不挪窝，车门一关，满车人陪它多坐一站。</p>
+<section id="clips"></section>
+<h2>本体与静态物料　<small>点击查看原尺寸</small></h2>
+<section id="gallery"></section>
+<p><a href="README.md">物料记录</a>　<a href="动画规格.json">动画规格</a></p>
+<script>
+const specs={"出场动画": {"frames": 36, "columns": 6, "hold": 600, "width": 320, "height": 264, "fps": 20}, "捕捉成功动画": {"frames": 60, "columns": 10, "hold": 950, "width": 320, "height": 264, "fps": 20}, "捕捉失败动画": {"frames": 80, "columns": 10, "hold": 400, "width": 320, "height": 264, "fps": 20}}
+for(const [name,{frames,fps,columns,width,height,hold}] of Object.entries(specs)){
+ const box=document.createElement('article')
+ box.innerHTML=`<canvas width="${width}" height="${height}"></canvas><b>${name}</b><output></output><input type="range" aria-label="${name}" min="1" max="${frames}"><button>播放</button> <button>重播</button><a href="${name}-序列帧.png" target="_blank">查看序列帧 ↗</a>`
+ if(name.startsWith('捕捉'))box.insertAdjacentHTML('beforeend',`<a href="${name}.gif" target="_blank">查看第六稿 GIF ↗</a>`)
+ document.querySelector('#clips').append(box)
+ const ctx=box.querySelector('canvas').getContext('2d'),slider=box.querySelector('input'),[toggle,replay]=box.querySelectorAll('button'),sheet=new Image()
+ let timer,frame=0
+ function draw(i){
+  frame=i
+  ctx.clearRect(0,0,width,height)
+  ctx.drawImage(sheet,i%columns*width,Math.floor(i/columns)*height,width,height,0,0,width,height)
+  slider.value=i+1
+  box.querySelector('output').value=(i+1)+' / '+frames
+ }
+ function pause(){clearTimeout(timer);timer=null;toggle.textContent='播放'}
+ function play(i){
+  pause();draw(i);toggle.textContent='暂停'
+  timer=setTimeout(()=>play((i+1)%frames),1000/fps+(i===frames-1?hold:0))
+ }
+ slider.oninput=()=>{pause();draw(+slider.value-1)}
+ toggle.onclick=()=>timer?pause():play(frame)
+ replay.onclick=()=>play(0)
+ sheet.onload=()=>matchMedia('(prefers-reduced-motion: reduce)').matches?draw(6):play(0)
+ sheet.onerror=()=>box.replaceChildren(name+'加载失败')
+ sheet.src=name+'-序列帧.png'+(name.startsWith('捕捉')?'?v=6':'')
+}
+for(const name of ['本体 V1 · 透明底','图鉴缩略图','未收录剪影','捕捉成功场景','逃脱静态图','实拍合影构图样例','分享海报第二稿','分享海报样例']){
+ const src=name.startsWith('本体')?'../09-crab.png':name==='捕捉成功场景'?'../09-crab-scene.png':name+'.png'
+ document.querySelector('#gallery').insertAdjacentHTML('beforeend',`<article><a target="_blank" href="${src}"><img src="${src}" alt="${name}">${name==='分享海报样例'?'分享海报第一稿 · 留档':name==='分享海报第二稿'?'分享海报第二稿 · 定稿':name} ↗</a></article>`)
+}
+</script></html>

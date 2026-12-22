@@ -275,6 +275,30 @@ var CREATURES = [
     image: "doodle/shengdan-niuma.jpg",
     isLimited: true,
   },
+  {
+    id: "dangmen-xie",
+    no: "No.022",
+    name: "挡门蟹",
+    series: "地铁",
+    rarity: "R",
+    scenes: ["subway"],
+    attributes: {"地铁": 3, "车门": 3, "遮挡": 3, "拥挤": 2},
+    flavorText: "我又不下，你挤我干嘛？",
+    imageDesc: "乱发歪头，伸开两只红钳挡住地铁车门的螃蟹",
+    image: "doodle/dangmen-xie.jpg",
+  },
+  {
+    id: "zhaji-daitou-e",
+    no: "No.023",
+    name: "闸机呆头鹅",
+    series: "地铁",
+    rarity: "N",
+    scenes: ["subway"],
+    attributes: {"地铁": 2, "闸机": 3, "扫码窗口": 3, "排队": 2},
+    flavorText: "你们先过呀。",
+    imageDesc: "三根呆毛的白鹅低头戳着蓝色手机，在地铁闸机口找乘车码。",
+    image: "doodle/zhaji-daitou-e.jpg",
+  },
 ];
 
 function getCreature(id) {

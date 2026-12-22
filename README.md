@@ -87,7 +87,7 @@ npm run dev
 
 ## 彩色涂鸦美术
 
-`game/public/doodle/` 收录 21 只宝贝与手绘界面素材。角色图按 `<角色 id>.jpg` 命名，白纸底，完整展示。
+`game/public/doodle/` 收录 23 只宝贝与手绘界面素材。角色图按 `<角色 id>.jpg` 命名，白纸底，完整展示。
 替换素材后在项目根目录运行 `node minigame/tools/sync-doodles.mjs --silhouettes`，生成百宝册未收录剪影并同步微信小游戏内嵌资源。该命令使用浏览器版的 Puppeteer 和本地 Chromium，可用 `CHROME_PATH` 指定浏览器路径。
 两端样式分别在 `game/src/styles.css` 和 `minigame/src/doodle.js`，微信分享图也使用这套画笔和配色。
 

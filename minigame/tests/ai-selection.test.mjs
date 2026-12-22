@@ -117,3 +117,34 @@ test("实测反例回放：不能为避重强选无关角色，未知环境也�
   assert.equal(parse({...sea, creatureId:null, reason:"只有海水和沙滩"}).environment, sea.environment);
   assert.equal(parse({...sea, reason:"沙滩上摆着刚送到的外卖袋。"}).creatureId, "waimai-hou");
 });
+
+test("挡门蟹按车门线索分级，普通车门不要求人物或遮挡", async () => {
+  for (const reason of ["地铁车门清晰可见", "行李箱挡住地铁车门", "站台屏蔽门"]) {
+    const result = await core.recognizeImage(jpeg, {
+      env: {VL_API_KEY:"test"}, recentIds:[],
+      fetch: async (_, init) => {
+        const prompt = JSON.parse(init.body).messages[0].content[1].text;
+        assert.match(prompt, /普通地铁车门就有机会.*有人挡住上下车通道时最优先.*门口拥挤.*屏蔽门时倾向较低.*普通地铁座位时极低/);
+        return fakeResponse({environment:"地铁", tags:["地铁"], objects:[], confidence:0.9,
+          creatureId:"dangmen-xie", reason});
+      }
+    });
+    assert.equal(result.body.creatureId, "dangmen-xie");
+  }
+});
+
+test("闸机呆头鹅允许普通闸机和地铁偶遇，不能凭手机和扫码动作单独触发", () => {
+  const select = (environment, tags) => core.parseModelOutput(JSON.stringify({
+    environment, tags, objects:[], confidence:0.91, creatureId:"zhaji-daitou-e", reason:"手机靠近扫码窗。"
+  }),false,true);
+  for (const [env,tags] of [["闸机",[]],["地铁站",["排队"]],["室内",["地铁闸机","扫码窗","手机"]],["地铁车厢",[]],["站台",[]]]) {
+    assert.equal(select(env,tags)?.creatureId,"zhaji-daitou-e");
+  }
+  assert.equal(select("手机特写",["手机","二维码"]),null);
+  assert.equal(select("便利店",["扫码窗","手机"]),null);
+  for(const provider of ["qwen","zhipu"]){
+    const cfg=core.resolveModelConfig({SCAN_PROVIDER:provider, VL_API_KEY:"test"});
+    const prompt=core.buildPayload({...cfg,recentIds:[]},jpeg,"image/jpeg").messages[0].content[1].text;
+    assert.match(prompt,/普通地铁进出站闸机就有机会.*排队或扫码窗口清晰可见时优先.*手机靠近闸机扫码窗时最优先.*站台时极少遇到.*单独拍手机不触发/);
+  }
+});

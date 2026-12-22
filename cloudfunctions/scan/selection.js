@@ -15,6 +15,8 @@ function selectionPrompt(recentIds) {
     "没有匹配时保留实际环境名，creatureId 填 JSON null，停止选角。例如只有海水和沙滩，不能凭空联想外卖。",
     "普通场景也允许偶遇相关的 SR 或 SSR。通常 N 最常见，其次 R、SR，SSR 最少见。画面越贴合招牌情境越倾向该角色。",
     "普通地铁车厢可以遇到地铁系列中的任意一只，普通工位也足以遇到办公室系列的宝贝。只有地点线索时优先考虑常见角色，也给稀有角色偶遇的机会。",
+    "挡门蟹（dangmen-xie）按名册中车门线索的优先级选角。地铁车门被挡时大幅提高其优先级，不要把普通房门或车厢里远离车门的行李当成挡门。",
+    "闸机呆头鹅（zhaji-daitou-e）按名册中的闸机线索分级，优先于一般稀有度规则。选它时 environment 或 tags 必须有可见的地铁或闸机依据。车门和站台屏蔽门不是检票闸机。不能因手机或二维码单独选它。",
     "objects 通常为空数组，只标记实际看到的配送员 delivery_rider、配送箱 delivery_box、外卖袋 delivery_bag。只有铁胆机车虾需要明确看到配送员。其他角色均与此限制无关。",
     "有匹配时从中选一个 id 原样填入 creatureId。reason 只写画面中可见的依据，不得提及历史、选角规则或稀有度。",
     "最近遇到的 ID（最新在前）：" + JSON.stringify(recent) + "。只在多个匹配程度相近的角色中参考历史，避免连续选同一只。",
@@ -31,6 +33,9 @@ function applySelection(result, raw) {
     if (!profile || result.environment === "无法判断") return null;
     // 选中理由只允许描述画面。拒绝用历史或间接联想凑出的答案，不替模型换角。
     if (/间接关联|近期未出现|近期未遇到|根据规则选择/.test(raw.reason)) return null;
+    // 单独的手机或二维码不能触发。理由可能含角色联想，仅检查环境与可见标签。
+    if (profile.id === "zhaji-daitou-e" &&
+        ![result.environment, ...result.tags].some(tag => /地铁|轨道交通|捷运|闸机|检票闸|站台|车厢|屏蔽门|metro|subway|turnstile/i.test(tag))) return null;
     if (profile.requires && !profile.requires.every(flag => result.objects.includes(flag))) return null;
   }
   result.creatureId = raw.creatureId;
