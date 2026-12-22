@@ -146,10 +146,13 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
     now: function () { var v = localStorage.getItem("__nowMs"); return v ? Number(v) : Date.now(); },
     recognizer: function () {
       var plan = Object.assign({}, window.__mockPlan);
+      var defaults = { subway: "diaohuan-hou", office: "niu-ma", home: "shafa-tudou-mao", street: "lukou-ge" };
+      var creatureId = plan.scene === "unknown" ? null : window.__nextCreatureId || defaults[plan.scene];
+      window.__nextCreatureId = undefined;
       return new Promise(function (resolve) {
         setTimeout(function () {
           if (plan.kind === "fail") { resolve({ ok: false, reason: plan.reason || "network", message: plan.message || "网络连接失败" }); return; }
-          resolve({ ok: true, result: { scene: plan.scene, confidence: 0.9, objects: plan.objects || [] } });
+          resolve({ ok: true, result: { scene: plan.scene, creatureId: creatureId, reason: "模拟选角", confidence: 0.9, objects: plan.objects || [] } });
         }, plan.delay == null ? 200 : plan.delay);
       });
     },
@@ -312,24 +315,8 @@ async function scanAndCatch(scene) {
 }
 
 const creatureData = require(path.join(MINIGAME, "src/data/creatures.js"));
-const spawnMod = require(path.join(MINIGAME, "src/logic/spawn.js"));
-function rngSequenceFor(creatureId, scene) {
-  const weights = creatureData.RARITY_SPAWN_WEIGHT;
-  const total = Object.values(weights).reduce((a, b) => a + b, 0);
-  const pool = spawnMod.buildPool({ scene, objects: [] });
-  const c = pool.find((x) => x.id === creatureId);
-  let before = 0;
-  let found = null;
-  for (const [k, v] of Object.entries(weights)) {
-    if (k === c.rarity) found = before;
-    before += v;
-  }
-  const byR = pool.filter((x) => x.rarity === c.rarity);
-  return [(found + weights[c.rarity] / 2) / total, (byR.indexOf(c) + 0.5) / byR.length, 0.5];
-}
-async function forceSameCreature(creatureId, scene) {
-  const seq = rngSequenceFor(creatureId, scene);
-  await page.evaluate((seq) => { let i = 0; window.__BAOS_GAME__.rng = () => seq[i++ % seq.length]; }, seq);
+async function forceSameCreature(creatureId) {
+  await page.evaluate(id => { window.__nextCreatureId = id; }, creatureId);
 }
 
 function dirSize(dir, filter) {
@@ -358,7 +345,7 @@ try {
   await tap("privacy-ok", true);
   s = await scanAndCatch("subway");
   const caught = s.encounter;
-  await forceSameCreature(caught.id, "subway");
+  await forceSameCreature(caught.id);
   s = await scanAndCatch("subway");
   check("同一只收录两次，count = 2", s.encounter.id === caught.id && s.album[caught.id].count === 2, { id: s.encounter.id, album: s.album });
   await tap("home");
@@ -517,7 +504,7 @@ try {
   check("写入失败时：首页剩余次数为扣次后的 4，不读回旧值", s.remaining === 4 && s.texts.some((t) => t === "今日剩余扫描 4 / 5+广告"), { remaining: s.remaining });
   check("写入失败时：首页百宝册进度 1 / 21", s.buttons.some((b) => b.id === "album" && /1 \/ 21/.test(b.label)), s.buttons.map((b) => b.label));
   await shot("07-storage-write-failed-home");
-  await forceSameCreature(caught3.id, "subway");
+  await forceSameCreature(caught3.id);
   s = await scanAndCatch("subway");
   check("写入失败时：重复收录计数继续累加（count 2），剩余次数 3", s.encounter.id === caught3.id && s.album[caught3.id].count === 2 && s.remaining === 3, { album: s.album, remaining: s.remaining });
 

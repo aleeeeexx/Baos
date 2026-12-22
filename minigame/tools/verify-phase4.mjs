@@ -45,7 +45,7 @@ const SIZE = { width: 390, height: 844, dpr: 3, safeTop: 47, safeBottom: 34 };
 
 // ---------------- 模拟模型服务 ----------------
 const modelCalls = [];
-let modelPlan = { kind: "content", content: JSON.stringify({ scene: "subway", confidence: 0.9, objects: [] }), delay: 200 };
+let modelPlan = { kind: "content", content: JSON.stringify({ environment: "地铁", creatureId: "diaohuan-hou", reason: "模拟模型返回", confidence: 0.9, objects: [] }), delay: 200 };
 function jpegSize(buf) {
   let i = 2;
   while (i < buf.length) {
@@ -255,7 +255,7 @@ ${gameSrc.replace(/<\/script/gi, "<\\/script")}
 </body></html>`;
 }
 
-const chrome = ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => fs.existsSync(p));
+const chrome = process.env.CHROME_PATH || ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => fs.existsSync(p));
 const browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: ["--no-sandbox", "--disable-gpu", "--font-render-hinting=none"] });
 
 const results = [];
@@ -362,7 +362,7 @@ try {
   check("wx.chooseMedia 取消：留在扫描页，不发识别请求", s.screen === "scan" && s.requests.length === 0 && s.chooseMedia.length === 1, { screen: s.screen, requests: s.requests.length });
 
   await setPhoto({ width: 3000, height: 2000 });
-  modelPlan = { kind: "content", content: JSON.stringify({ scene: "subway", confidence: 0.9, objects: [] }), delay: 600 };
+  modelPlan = { kind: "content", content: JSON.stringify({ environment: "地铁", creatureId: "diaohuan-hou", reason: "模拟模型返回", confidence: 0.9, objects: [] }), delay: 600 };
   let before = s.remaining;
   let mc0 = modelCalls.length;
   await tap("camera");
@@ -374,7 +374,7 @@ try {
   s = await waitScreen(["encounter", "error", "unknown"]);
   check("识别成功 → 相遇", s.screen === "encounter", { screen: s.screen, encounter: s.encounter, texts: s.texts });
   check("识别成功扣 1 次", s.remaining === before - 1, { before, now: s.remaining });
-  check("相遇角色属于地铁场景", s.encounter && s.encounter.scene === "地铁", s.encounter);
+  check("相遇角色属于地铁场景", s.encounter?.id === "diaohuan-hou" && s.encounter.scene === "地铁", s.encounter);
   check("识别后仍可使用本轮照片", await page.evaluate(() => !!window.__BAOS_GAME__.roundPhoto?.width));
   check("照片内可点选并隐藏旧按钮", await page.evaluate(() => {
     const buttons = window.__BAOS_GAME__.buttons;
@@ -400,7 +400,7 @@ try {
   await boot();
   await tap("scan");
   await setPhoto({ width: 800, height: 600 });
-  modelPlan = { kind: "content", content: JSON.stringify({ scene: "office", confidence: 0.8, objects: ["delivery_bag"] }), delay: 200 };
+  modelPlan = { kind: "content", content: JSON.stringify({ environment: "办公室", creatureId: "niu-ma", reason: "模拟模型返回", confidence: 0.8, objects: ["delivery_bag"] }), delay: 200 };
   mc0 = modelCalls.length;
   before = (await state()).remaining;
   await tap("pick-album");
@@ -416,7 +416,7 @@ try {
   await boot();
   await tap("scan");
   await setPhoto({ width: 1200, height: 1600 });
-  modelPlan = { kind: "content", content: JSON.stringify({ scene: "unknown", confidence: 0.2, objects: [] }), delay: 200 };
+  modelPlan = { kind: "content", content: JSON.stringify({ environment: "无法判断", creatureId: null, reason: "模拟模型返回", confidence: 0.2, objects: [] }), delay: 200 };
   before = (await state()).remaining;
   await tap("camera");
   s = await waitScreen(["encounter", "error", "unknown"]);
@@ -466,7 +466,7 @@ try {
 
   // 恢复后可重试成功
   await tap("retry");
-  modelPlan = { kind: "content", content: JSON.stringify({ scene: "home", confidence: 0.8, objects: [] }), delay: 200 };
+  modelPlan = { kind: "content", content: JSON.stringify({ environment: "家", creatureId: "shafa-tudou-mao", reason: "模拟模型返回", confidence: 0.8, objects: [] }), delay: 200 };
   await tap("camera");
   s = await waitScreen(["encounter", "error", "unknown"]);
   check("网络恢复后重拍 → 相遇", s.screen === "encounter" && s.encounter?.scene === "家", { screen: s.screen, encounter: s.encounter });

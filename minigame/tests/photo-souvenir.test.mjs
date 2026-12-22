@@ -6,7 +6,7 @@ import { bootGame } from "./mock-game.mjs";
 async function setup() {
   const {g,wx,store} = bootGame();
   const photo={width:2400,height:1200}, sticker={width:250,height:250};
-  g.recognizer = () => ({ok:true,result:{environment:"地铁"}});
+  g.recognizer = () => ({ok:true,result: {creatureId:"diaohuan-hou",reason:"吊环",environment:"地铁"}});
   g.startRecognize({tempFilePath:"wxfile://photo"},"album");
   await new Promise(r=>setImmediate(r));
   g.scene=scene.create(photo,sticker,()=>0.5);

@@ -212,14 +212,15 @@ function memoryStorage() {
   };
 }
 
-test("固定环境和随机序列，抽取、稀有度、候选池、扣次和入册不受位置影响", t => {
+test("AI 选角、稀有度、扣次和入册不受位置影响", t => {
   const miniStore = memoryStorage(), webStore = memoryStorage();
   setForTest(t, globalThis, "localStorage", webStore);
   const counter = daily.createDaily({ storage: miniStore });
   const book = album.createAlbum({ storage: miniStore });
-  const located = { ...base, anchors: [keyboard, strap, sofa] };
+  const chosen = { ...base, creatureId:"niu-ma", reason:"桌上文件成堆" };
+  const located = { ...chosen, anchors: [keyboard, strap, sofa] };
   for (const impl of [spawn, web.spawn]) {
-    assert.deepEqual(impl.buildScoredPool(located), impl.buildScoredPool(base));
+    assert.equal(impl.spawnCreature(located).creature.id, chosen.creatureId);
     for (const seed of [0, 0.25, 0.5, 0.85, 0.999]) {
       function draw(input) {
         let calls = 0;
@@ -227,10 +228,10 @@ test("固定环境和随机序列，抽取、稀有度、候选池、扣次和�
         assert.deepEqual(encounter.anchors, input.anchors);
         return [encounter.creature.id, encounter.creature.rarity, calls];
       }
-      assert.deepEqual(draw(located), draw(base));
+      assert.deepEqual(draw(located), draw(chosen));
     }
   }
-  for (const input of [base, located]) {
+  for (const input of [chosen, located]) {
     const before = counter.remainingScans();
     const result = flow.handleRecognizeOutcome(counter, mini.outcomeFromResponse(200, input), { rng: () => 0.37 });
     assert.equal(result.next, "encounter");
@@ -241,7 +242,7 @@ test("固定环境和随机序列，抽取、稀有度、候选池、扣次和�
     assert.deepEqual(result.encounter.anchors, input.anchors);
     const m = book.addCatch(result.encounter.creature.id, result.encounter.scene);
     const w = web.album.addCatch(browser.creature.id, browser.scene);
-    assert.equal(m.count, input === base ? 1 : 2);
+    assert.equal(m.count, input === chosen ? 1 : 2);
     assert.equal(w.count, m.count);
   }
   for (const store of [miniStore, webStore]) assert.doesNotMatch(store.dump(), /anchors|keyboard|0\.91/);
@@ -252,7 +253,7 @@ test("无法判断环境时，有位置也不产生相遇，沿用原扣次规�
   await checkPipeline(t, unknown, "1", unknown);
   const counter = daily.createDaily({ storage: memoryStorage() });
   const before = counter.remainingScans();
-  const result = flow.handleRecognizeOutcome(counter, mini.outcomeFromResponse(200, unknown));
+  const result = flow.handleRecognizeOutcome(counter, mini.outcomeFromResponse(200, { ...unknown, creatureId:null, reason:"看不清" }));
   assert.equal(result.next, "unknown");
   assert.equal(counter.remainingScans(), before - 1);
   assert.equal(web.spawn.spawnCreature(web.scan.validResult(unknown)), null);

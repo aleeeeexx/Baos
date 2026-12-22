@@ -169,7 +169,7 @@ test("旧轮广告结束不会消耗重试或把前一只带进下一张照片",
   let close;
   wx.createRewardedVideoAd = () => ({ onClose(cb) { close = cb; }, show() {} });
   g.services.daily.consumeRetry("free");
-  g.recognizer = () => ({ ok: true, result: { environment: "地铁", tags: ["吊环"] } });
+  g.recognizer = () => ({ ok: true, result: {creatureId:"diaohuan-hou",reason:"吊环",environment:"地铁", tags: ["吊环"] } });
   g.startRecognize(file, "camera");
   await tick();
   const old = g.screen.encounter;

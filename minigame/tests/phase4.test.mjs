@@ -228,15 +228,6 @@ test("云函数规则：接受自由 environment（如咖啡馆）；objects 只
   assert.equal(bad.body.error, "bad_model_output");
 });
 
-function localApiPrompt() {
-  const src = fs.readFileSync(path.join(REPO, "game/server/scan-api.mjs"), "utf8");
-  const a = src.indexOf("const PROMPT = [");
-  const b = src.indexOf('].join("\\n");', a);
-  const block = src.slice(a + "const PROMPT = ".length, b + 1);
-  // 提示词是字符串字面量数组，这里只在测试里求值取出
-  return new Function("return " + block + '.join("\\n")')();
-}
-
 test("云函数规则：提示词与本地后端相同，要求忽略人脸；图片以 data URL 发送；请求带后端 Key", async () => {
   const f = reply({ environment: "家", tags: ["家"], confidence: 0.7, objects: [] });
   await core.recognizeImage(PNG, { env: { ZHIPU_API_KEY: FAKE_KEY }, fetch: f });
@@ -244,7 +235,7 @@ test("云函数规则：提示词与本地后端相同，要求忽略人脸；�
   const text = c.body.messages[0].content.find((p) => p.type === "text").text;
   assert.match(text, /忽略人脸/);
   assert.match(text, /不要对人脸做任何分析/);
-  const lp = localApiPrompt();
+  const lp = localApi.PROMPT;
   assert.ok(lp.length > 100, "应能从本地后端取出提示词");
   assert.equal(text, lp);
   const img = c.body.messages[0].content.find((p) => p.type === "image_url").image_url.url;
@@ -568,14 +559,14 @@ test("客户端云函数模式：上传压缩照片 → 调用云函数 scan →
   const wx = makeClientWx();
   const log = { uploads: [], calls: [] };
   wx.cloud = {
-    uploadFile(o) { log.uploads.push(o); o.success({ fileID: "cloud://u1.jpg" }); },
+    uploadFile(o) { log.uploads.push(o); o.success({ fileID: "cloud://u1.jpg", recentIds: [] }); },
     callFunction(o) { log.calls.push(o); o.success({ result: { statusCode: 200, environment: "办公室", tags: ["办公室"], confidence: 0.8, objects: [], deleted: true } }); },
   };
   let out = await recognize.createRecognizer(wx, { backend: "cloud" })("wxfile://big.jpg");
   assert.equal(out.ok, true);
   assert.equal(out.result.environment, "办公室");
   assert.equal(log.calls[0].name, "scan");
-  assert.deepEqual(log.calls[0].data, { fileID: "cloud://u1.jpg" });
+  assert.deepEqual(log.calls[0].data, { fileID: "cloud://u1.jpg", recentIds: [] });
   assert.notEqual(log.uploads[0].filePath, "wxfile://big.jpg", "上传压缩后的照片");
   assert.equal(wx.requests.length, 0);
 
@@ -634,7 +625,7 @@ test("微信直传压缩图不会写云存储，服务端核验身份并按实�
   let calls = 0;
   const data = { photo: PNG.toString("base64"), APPID: env.SCAN_DIRECT_APPID, OPENID: "forged" };
   const deps = { env, cloud: { getWXContext: () => ({}) },
-    fetch: reply({ environment: "地铁", tags: ["地铁"], confidence: 0.91, objects: [] }) };
+    fetch: reply({ creatureId:"diaohuan-hou", reason:"吊环", environment: "地铁", tags: ["地铁"], confidence: 0.91, objects: [] }) };
   assert.equal((await scanFn.main(data, {}, deps)).statusCode, 403);
   deps.cloud.getWXContext = () => ({ APPID: "other", OPENID: "id1" });
   assert.equal((await scanFn.main(data, {}, deps)).statusCode, 403);
@@ -653,7 +644,7 @@ test("微信直传压缩图不会写云存储，服务端核验身份并按实�
   assert.equal(calls, 1);
   assert.equal(sent.name, "scan");
   assert.equal(sent.config.env, "test");
-  assert.deepEqual(sent.data, {photo: data.photo});
+  assert.deepEqual(sent.data, {photo: data.photo, recentIds: [] });
   assert.equal(out.result.environment, "地铁");
   assert.equal((await scanFn.main(data, {}, deps)).statusCode, 429);
   assert.equal(wx.requests.length, 0);

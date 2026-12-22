@@ -149,10 +149,13 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
     now: function () { var v = localStorage.getItem("__nowMs"); return v ? Number(v) : Date.now(); },
     recognizer: function () {
       var plan = Object.assign({}, window.__mockPlan);
+      var defaults = { subway: "diaohuan-hou", office: "niu-ma", home: "shafa-tudou-mao", street: "lukou-ge" };
+      var creatureId = plan.scene === "unknown" ? null : window.__nextCreatureId || defaults[plan.scene];
+      window.__nextCreatureId = undefined;
       return new Promise(function (resolve) {
         setTimeout(function () {
           if (plan.kind === "fail") { resolve({ ok: false, reason: plan.reason || "network", message: plan.message || "网络连接失败" }); return; }
-          resolve({ ok: true, result: { scene: plan.scene, confidence: 0.9, objects: plan.objects || [] } });
+          resolve({ ok: true, result: { scene: plan.scene, creatureId: creatureId, reason: "模拟选角", confidence: 0.9, objects: plan.objects || [] } });
         }, plan.delay == null ? 200 : plan.delay);
       });
     },
@@ -329,24 +332,8 @@ async function scanAndCatch(scene) {
 }
 
 const creatureData = require(path.join(MINIGAME, "src/data/creatures.js"));
-const spawnMod = require(path.join(MINIGAME, "src/logic/spawn.js"));
-function rngSequenceFor(creatureId, scene) {
-  const weights = creatureData.RARITY_SPAWN_WEIGHT;
-  const total = Object.values(weights).reduce((a, b) => a + b, 0);
-  const pool = spawnMod.buildPool({ scene, objects: [] });
-  const c = pool.find((x) => x.id === creatureId);
-  let before = 0;
-  let found = null;
-  for (const [k, v] of Object.entries(weights)) {
-    if (k === c.rarity) found = before;
-    before += v;
-  }
-  const byR = pool.filter((x) => x.rarity === c.rarity);
-  return [(found + weights[c.rarity] / 2) / total, (byR.indexOf(c) + 0.5) / byR.length, 0.5];
-}
-async function forceSameCreature(creatureId, scene) {
-  const seq = rngSequenceFor(creatureId, scene);
-  await page.evaluate((seq) => { let i = 0; window.__BAOS_GAME__.rng = () => seq[i++ % seq.length]; }, seq);
+async function forceSameCreature(creatureId) {
+  await page.evaluate(id => { window.__nextCreatureId = id; }, creatureId);
 }
 
 function dirSize(dir, filter) {
@@ -439,13 +426,13 @@ try {
   await shot("09-detail");
 
   // 再次捕获后也不应显示旧美术标签
-  for (const c of creatureData.CREATURES.filter((c) => c.image)) {
+  for (const c of creatureData.CREATURES.filter((c) => c.image && !c.isLimited)) {
     await tap("back");
     await tap("back");
     await tap("scan");
     const scene = (c.scenes && c.scenes[0]) || "office";
-    await forceSameCreature(c.id, scene);
-    await setPlan({ kind: "scene", scene, delay: 120 });
+    await forceSameCreature(c.id);
+    await setPlan({ kind: "scene", scene, objects: c.triggerObjects, delay: 120 });
     await tap("pick-album");
     s = await waitScreen("encounter");
     if (s.encounter.id !== c.id) continue;

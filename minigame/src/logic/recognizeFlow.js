@@ -1,13 +1,4 @@
-/**
- * 识别结果处理与扣次数规则（可测试的逻辑）。
- *
- * outcome 形状：
- *   { ok: true, result: { environment?, tags?, scene?, confidence, objects } }
- *   { ok: false, reason, message }
- *
- * 无法判断：scene==="unknown" 或 isUnknownEnvironment；扣次数并走 unknown。
- * 能识别但候选为空（理论上兜底后很少）：也走 unknown。
- */
+// 有效选角和无法辨认的画面各扣一次。清晰无匹配、过期和失败响应不扣。
 "use strict";
 
 var spawn = require("./spawn");
@@ -26,14 +17,19 @@ function handleRecognizeOutcome(daily, outcome, options) {
   if (!outcome || !outcome.ok) {
     return { next: "error", consumed: false, message: outcome ? outcome.message : undefined };
   }
+  var result = outcome.result;
+  var encounter = spawn.spawnCreature(result, options.rng);
+  if (!encounter) {
+    if (!spawn.isNoMatch(result)) {
+      return { next: "error", consumed: false, message: "选角结果异常" };
+    }
+    if (result.environment !== "无法判断" && result.environment !== "未知" && result.environment !== "unknown" && result.scene !== "unknown") {
+      return { next: "unknown", clearPhoto: true, consumed: false, result: result };
+    }
+  }
   var before = daily.remainingScans();
   daily.consumeScan();
   var consumed = daily.remainingScans() < before;
-  var result = outcome.result;
-  if (spawn.isUnknownScan(result)) {
-    return { next: "unknown", consumed: consumed, result: result };
-  }
-  var encounter = spawn.spawnCreature(result, options.rng);
   if (!encounter) {
     return { next: "unknown", consumed: consumed, result: result };
   }

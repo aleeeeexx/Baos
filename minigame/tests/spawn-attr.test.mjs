@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Phase 2：按环境属性抽怪。
+ * AI 选角的边界条件。
  */
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -49,124 +49,48 @@ before(async () => {
   B = await import(pathToFileURL(out).href);
 });
 
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function memDaily() {
   const store = M.storage.createMemoryStorage();
   return M.daily.createDaily({ storage: store });
 }
 
-test("工位标签：牛马匹配进入候选且权重大于会议鸽", () => {
-  const scan = {
-    environment: "办公室工位",
-    tags: ["办公室", "工位", "文件", "工牌"],
-    confidence: 0.9,
-    objects: [],
-  };
-  const scored = M.spawn.buildScoredPool(scan);
-  assert.equal(scored.fallback, false);
-  const byId = Object.fromEntries(scored.items.map((x) => [x.creature.id, x.score]));
-  assert.ok(byId["niu-ma"] > byId["huiyi-ge"]);
-  assert.ok(byId["plus-1"] > byId["zongcai"]);
-  assert.ok(!scored.items.some((x) => x.creature.isLimited));
-});
+const base = {environment: "咖啡馆", tags: ["桌面"], reason: "看到成摞文件", objects: []};
 
-test("同稀有度内匹配高者更常出现，但不是每次同一只", () => {
-  const scan = {
-    environment: "办公室工位",
-    tags: ["办公室", "工位", "文件", "工牌"],
-    confidence: 0.9,
-    objects: [],
-  };
-  const counts = {};
-  for (let seed = 1; seed <= 2000; seed++) {
-    const e = M.spawn.spawnCreature(scan, mulberry32(seed));
-    assert.ok(e);
-    counts[e.creature.id] = (counts[e.creature.id] || 0) + 1;
-  }
-  // N 档牛马应明显多于会议鸽
-  assert.ok(counts["niu-ma"] > counts["huiyi-ge"], JSON.stringify(counts));
-  // 会议鸽仍应出现
-  assert.ok((counts["huiyi-ge"] || 0) > 0, "会议鸽应有小概率");
-  assert.ok(Object.keys(counts).length > 1, "不应每次同一只");
-});
-
-test("咖啡馆无属性命中：兜底抽取，不含限定", () => {
-  const scan = {
-    environment: "咖啡馆",
-    tags: ["咖啡馆", "咖啡机"],
-    confidence: 0.8,
-    objects: [],
-  };
-  const scored = M.spawn.buildScoredPool(scan);
-  assert.equal(scored.fallback, true);
-  assert.ok(scored.items.length > 10);
-  assert.ok(!scored.items.some((x) => x.creature.isLimited));
-  assert.ok(!scored.items.some((x) => x.creature.id === "tiedan-jiche-xia"));
-  const e = M.spawn.spawnCreature(scan, mulberry32(42));
-  assert.ok(e);
-  assert.equal(e.scene, "咖啡馆");
-});
-
-test("无法判断：不刷怪；flow 扣次数并 unknown", () => {
-  assert.equal(M.spawn.spawnCreature({ environment: "无法判断", tags: [], confidence: 0.1, objects: [] }), null);
-  assert.equal(M.spawn.spawnCreature({ scene: "unknown", confidence: 0, objects: [] }), null);
+test("无效响应没有兜底角色，小游戏不扣次", () => {
   const daily = memDaily();
   const before = daily.remainingScans();
-  const out = M.flow.handleRecognizeOutcome(daily, {
-    ok: true,
-    result: { environment: "无法判断", tags: [], confidence: 0.2, objects: [] },
-  });
-  assert.equal(out.next, "unknown");
-  assert.equal(out.consumed, true);
-  assert.equal(daily.remainingScans(), before - 1);
-});
-
-test("铁胆机车虾：仅 delivery_rider 进入候选", () => {
-  const baseScan = {
-    environment: "马路",
-    tags: ["马路"],
-    confidence: 0.9,
-    objects: [],
-  };
-  const withRider = { ...baseScan, objects: ["delivery_rider"] };
-  const idsN = M.spawn.buildPool(baseScan).map((c) => c.id);
-  const idsR = M.spawn.buildPool(withRider).map((c) => c.id);
-  assert.ok(!idsN.includes("tiedan-jiche-xia"));
-  assert.ok(idsR.includes("tiedan-jiche-xia"));
-  let hit = 0;
-  let other = 0;
-  for (let seed = 1; seed <= 3000; seed++) {
-    const e = M.spawn.spawnCreature(withRider, mulberry32(seed));
-    if (e.creature.id === "tiedan-jiche-xia") hit++;
-    else other++;
+  for (const fields of [{}, {creatureId:"invalid"}, {creatureId:"shengdan-niuma"},
+    {creatureId:"tiedan-jiche-xia", objects:["delivery_box"]}, {creatureId:"niu-ma", reason:""},
+    {creatureId:"niu-ma", environment:"无法判断"}, {creatureId:"niu-ma", environment:"未知"}, {creatureId:null, reason:undefined}]) {
+    const scan = {...base, ...fields};
+    for (const {spawn} of [M,B]) assert.equal(spawn.spawnCreature(scan), null);
+    const out = M.flow.handleRecognizeOutcome(daily, {ok:true, result:scan});
+    assert.equal(out.next,"error");
+    assert.equal(daily.remainingScans(),before);
   }
-  assert.ok(hit > 0 && other > 0);
 });
 
-test("小游戏与浏览器版相同序列一致", () => {
-  const scans = [
-    { environment: "办公室工位", tags: ["工位", "文件", "工牌", "办公室"], confidence: 0.9, objects: [] },
-    { environment: "会议室", tags: ["会议室"], confidence: 0.9, objects: [] },
-    { environment: "咖啡馆", tags: ["咖啡馆"], confidence: 0.7, objects: [] },
-    { environment: "马路", tags: ["马路"], confidence: 0.8, objects: ["delivery_rider"] },
-    { environment: "无法判断", tags: [], confidence: 0.1, objects: [] },
-  ];
-  for (const scan of scans) {
-    for (let seed = 1; seed <= 50; seed++) {
-      const em = M.spawn.spawnCreature(scan, mulberry32(seed));
-      const eb = B.spawn.spawnCreature(scan, mulberry32(seed));
-      assert.equal(em && em.creature.id, eb && eb.creature.id, JSON.stringify(scan) + " seed=" + seed);
-      assert.equal(em && em.scene, eb && eb.scene);
+test("有配送标记可接受机车虾，也可接受其他角色，均采用 AI 的选择", () => {
+  for (const creatureId of ["tiedan-jiche-xia", "niu-ma"]) {
+    for (const {spawn} of [M,B]) {
+      const enc = spawn.spawnCreature({...base, creatureId, objects:["delivery_rider"]});
+      assert.equal(enc.creature.id,creatureId);
+      assert.equal(enc.reason,base.reason);
     }
+  }
+});
+
+test("清晰无匹配保留次数，无法判断扣一次，标签不改变结论", () => {
+  for (const environment of ["咖啡馆","无法判断","未知"]) {
+    const daily = memDaily();
+    const before = daily.remainingScans();
+    const result = {...base, environment, creatureId:null, reason:"线索不足"};
+    for (const {spawn} of [M,B]) assert.equal(spawn.spawnCreature(result),null);
+    const out = M.flow.handleRecognizeOutcome(daily,{ok:true,result});
+    assert.equal(out.next,"unknown");
+    const unclear = environment !== "咖啡馆";
+    assert.equal(out.consumed,unclear);
+    assert.equal(Boolean(out.clearPhoto),!unclear);
+    assert.equal(daily.remainingScans(),before-Number(unclear));
   }
 });

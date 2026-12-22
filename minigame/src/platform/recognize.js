@@ -74,7 +74,7 @@ function validResult(data) {
   // 新格式
   if (typeof data.environment === "string" && data.environment.trim()) {
     var environment = data.environment.trim();
-    if (environment.toLowerCase() === "unknown") environment = "无法判断";
+    if (environment.toLowerCase() === "unknown" || environment === "未知") environment = "无法判断";
     var tags = Array.isArray(data.tags)
       ? data.tags.filter(function (t) {
           return typeof t === "string" && t.trim();
@@ -82,7 +82,10 @@ function validResult(data) {
           return t.trim();
         })
       : [];
-    return withAnchors({ environment: environment, tags: tags, confidence: confidence, objects: objects }, data.anchors);
+    var result = { environment: environment, tags: tags, confidence: confidence, objects: objects };
+    if (data.creatureId === null || typeof data.creatureId === "string") result.creatureId = data.creatureId;
+    if (typeof data.reason === "string") result.reason = data.reason;
+    return withAnchors(result, data.anchors);
   }
   // 兼容旧 scene
   if (typeof data.scene === "string" && LEGACY_SCENES.indexOf(data.scene) !== -1) {
@@ -201,7 +204,7 @@ function callLocal(wxObj, endpoint, bytes, mime, timeoutMs, control) {
         url: endpoint,
         method: "POST",
         data: bytes,
-        header: { "content-type": mime || "image/jpeg" },
+        header: { "content-type": mime || "image/jpeg", "X-Baos-Recent": JSON.stringify(control.recentIds || []) },
         timeout: timeoutMs,
         dataType: "json",
         responseType: "text",
@@ -272,7 +275,7 @@ function callDirect(wxObj, bytes, cfg, timeoutMs, control) {
     }
     control.stop = function () { done(cancelled()); };
     cloudCall(wxObj.cloud, "callFunction", {
-      name: "scan", config: { env: cfg.cloudEnv }, data: { photo: parts.join("") }
+      name: "scan", config: { env: cfg.cloudEnv }, data: { photo: parts.join(""), recentIds: control.recentIds || [] }
     }).then(function (res) {
       done(outcomeFromResponse(200, res && res.result));
     }, function (err) {
@@ -373,7 +376,7 @@ function callCloud(wxObj, filePath, cfg, timeoutMs, control) {
     }
     uploadedId = id;
     if (!uploadedId) throw new Error("上传失败");
-    return cloudCall(cloud, "callFunction", { name: "scan", data: { fileID: uploadedId }, config: envCfg }).then(
+    return cloudCall(cloud, "callFunction", { name: "scan", data: { fileID: uploadedId, recentIds: control.recentIds || [] }, config: envCfg }).then(
       function (res) {
         if (abandoned) deleteUploaded(uploadedId);
         return res;

@@ -10,30 +10,20 @@
  * Key 只在 Node 进程里使用，不会进入前端代码或打包产物。
  * 照片只在内存中处理，识别结束后不落盘、不保存。
  */
-import anchors from "../../cloudfunctions/scan/anchors.js";
+import core from "../../cloudfunctions/scan/core.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const LEGACY_SCENES = ["subway", "office", "home", "street", "unknown"];
-const OBJECTS = ["delivery_rider", "delivery_bag", "delivery_box"];
-const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_BYTES = core.MAX_BYTES;
 
 const MODEL = process.env.ZHIPU_MODEL || "glm-4.6v-flashx";
 const API_URL =
   process.env.ZHIPU_API_URL || "https://open.bigmodel.cn/api/paas/v4/chat/completions";
 const MODEL_TIMEOUT_MS = Number(process.env.SCAN_MODEL_TIMEOUT_MS || 30000);
 
-const PROMPT = [
-  "你是一个游戏的环境识别器。请描述这张照片拍摄的环境，不要猜测或点名任何游戏角色。",
-  "输出字段：",
-  "- environment：简短中文环境名称，例如「办公室工位」「地铁车厢」「咖啡馆」「健身房」。不要限定在固定列表。若画面模糊、太近或无法判断环境，填「无法判断」。",
-  "- tags：环境特征字符串数组，尽量包含地点、可见物件、可见状态（如拥挤、排队）。可用常见中文说法，不必与某词表完全一致。",
-  "- objects：画面中出现的关键目标，只能从 delivery_rider（外卖员，如穿外卖服、骑电动车送餐、背外卖箱的人）、delivery_bag（外卖袋）、delivery_box（外卖盒/外卖箱）中选，没有则为空数组。",
-  "- confidence：0.0 到 1.0。",
-  "只根据周围环境判断。照片里如果有人的脸，忽略人脸，不要对人脸做任何分析，不要描述或识别任何人。",
-  '只输出一个 JSON 对象，不要输出其他文字：{"environment":"环境名称或无法判断","tags":[],"objects":[],"confidence":0.0到1.0}',
-].join("\n");
+export const PROMPT = core.PROMPT;
+export const parseModelOutput = core.parseModelOutput;
 
 function loadKey() {
   const env = (process.env.ZHIPU_API_KEY || "").trim();
@@ -45,19 +35,6 @@ function loadKey() {
   } catch {
     return "";
   }
-}
-
-function detectMime(buf) {
-  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
-  if (buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47)
-    return "image/png";
-  if (
-    buf.length > 12 &&
-    buf.toString("ascii", 0, 4) === "RIFF" &&
-    buf.toString("ascii", 8, 12) === "WEBP"
-  )
-    return "image/webp";
-  return null;
 }
 
 /** 从 multipart/form-data 中取出 photo 字段的二进制 */
@@ -99,62 +76,6 @@ function readBody(req) {
   });
 }
 
-/** 校验模型输出：environment + tags；兼容旧 scene 字段 */
-export function parseModelOutput(text, anchorsEnabled = false) {
-  if (typeof text !== "string") return null;
-  let raw = text.trim();
-  const fence = String.fromCharCode(96).repeat(3);
-  if (raw.startsWith(fence)) {
-    raw = raw.slice(3).replace(/^json\s*/i, "");
-    if (raw.endsWith(fence)) raw = raw.slice(0, -3);
-    raw = raw.trim();
-  }
-  const s = raw.indexOf("{");
-  const e = raw.lastIndexOf("}");
-  if (s === -1 || e === -1 || e <= s) return null;
-  let obj;
-  try {
-    obj = JSON.parse(raw.slice(s, e + 1));
-  } catch {
-    return null;
-  }
-  if (!obj || typeof obj !== "object") return null;
-
-  let confidence = Number(obj.confidence);
-  if (!Number.isFinite(confidence)) confidence = 0;
-  confidence = Math.max(0, Math.min(1, confidence));
-
-  const objects = Array.isArray(obj.objects)
-    ? [...new Set(obj.objects.filter((o) => typeof o === "string").map((o) => o.trim().toLowerCase()))].filter(
-        (o) => OBJECTS.includes(o),
-      )
-    : [];
-
-  let environment = typeof obj.environment === "string" ? obj.environment.trim() : "";
-  const tags = [];
-  if (Array.isArray(obj.tags)) {
-    for (const t of obj.tags) {
-      if (typeof t !== "string") continue;
-      const tv = t.trim();
-      if (tv && !tags.includes(tv)) tags.push(tv);
-    }
-  }
-
-  if (!environment && typeof obj.scene === "string") {
-    const scene = obj.scene.trim().toLowerCase();
-    if (!LEGACY_SCENES.includes(scene)) return null;
-    environment = { subway: "地铁", office: "办公室", home: "家", street: "马路", unknown: "无法判断" }[scene];
-    if (scene !== "unknown" && tags.length === 0) tags.push(environment);
-  }
-
-  if (!environment) return null;
-  const low = environment.toLowerCase();
-  if (low === "unknown" || environment === "无法判断") environment = "无法判断";
-
-  const result = { environment, tags, objects, confidence };
-  return anchorsEnabled ? anchors.withAnchors(result, obj.anchors) : result;
-}
-
 // 免费模型并发约 1：本地串行处理，避免并发触发限流
 let chain = Promise.resolve();
 function enqueue(fn) {
@@ -163,26 +84,15 @@ function enqueue(fn) {
   return run;
 }
 
-async function callModel(imageBuf, mime, signal) {
+async function callModel(imageBuf, mime, signal, recentIds) {
   const anchorsEnabled = process.env.SCAN_ANCHORS === "1";
   const key = loadKey();
   if (!key) {
     return { status: 503, body: { error: "no_key", message: "后端未配置智谱 API Key" } };
   }
-  const payload = {
-    model: MODEL,
-    messages: [
-      {
-        role: "user",
-        content: [
-          { type: "image_url", image_url: { url: "data:" + mime + ";base64," + imageBuf.toString("base64") } },
-          { type: "text", text: anchorsEnabled ? anchors.anchorPrompt(PROMPT) : PROMPT },
-        ],
-      },
-    ],
-    thinking: { type: "disabled" },
-    temperature: 0.1,
-  };
+  const payload = core.buildPayload({
+    model: MODEL, provider: "zhipu", anchorsEnabled, recentIds,
+  }, imageBuf, mime);
   const started = Date.now();
   let res, text;
   try {
@@ -230,7 +140,7 @@ async function callModel(imageBuf, mime, signal) {
     const c = data?.choices?.[0]?.message?.content;
     content = typeof c === "string" ? c : Array.isArray(c) ? c.map((p) => p?.text || "").join("") : "";
   } catch {}
-  const parsed = parseModelOutput(content, anchorsEnabled);
+  const parsed = parseModelOutput(content, anchorsEnabled, recentIds !== undefined);
   if (!parsed) {
     return {
       status: 502,
@@ -261,6 +171,15 @@ async function handle(req, res) {
     sendJson(res, 405, { error: "method", message: "POST only" });
     return;
   }
+  let recentIds;
+  const recentHeader = req.headers["x-baos-recent"];
+  if (recentHeader !== undefined) {
+    try {
+      recentIds = JSON.parse(recentHeader);
+    } catch {
+      recentIds = [];
+    }
+  }
   let body;
   try {
     body = await readBody(req);
@@ -276,7 +195,7 @@ async function handle(req, res) {
   if (ct.startsWith("multipart/form-data")) {
     image = extractMultipart(body, ct);
   }
-  const mime = image ? detectMime(image) : null;
+  const mime = image ? core.detectMime(image) : null;
   if (!image || !mime) {
     sendJson(res, 400, { error: "bad_image", message: "请上传 JPEG / PNG / WebP 图片" });
     return;
@@ -295,7 +214,7 @@ async function handle(req, res) {
       if (controller.signal.aborted || res.destroyed) return;
       const timer = setTimeout(() => controller.abort(), MODEL_TIMEOUT_MS);
       try {
-        return await callModel(image, mime, controller.signal);
+        return await callModel(image, mime, controller.signal, recentIds);
       } finally {
         clearTimeout(timer);
       }

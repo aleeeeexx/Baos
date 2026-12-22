@@ -251,6 +251,7 @@
     this.adsOptions = (OPTIONS.ads && typeof OPTIONS.ads === "object") ? OPTIONS.ads : {};
     this.images = {};
     this.recognizeToken = 0;
+    this.recentIds = [];
     this.scanControl = null;
     this.sceneWait = null;
     this.roundPhoto = null;
@@ -1082,7 +1083,7 @@
       this.go({ id: "home" });
       return;
     }
-    // 识别成功（含 unknown）后才扣次数；失败 / 超时不扣
+    // 扣次由 handleRecognizeOutcome 按选角结果处理。
     this.recognizeToken += 1;
     var token = this.recognizeToken;
     this.go({ id: "recognizing", source: source });
@@ -1095,6 +1096,7 @@
     var p;
     try {
       this.scanControl = recognizeMod.createScanControl();
+      this.scanControl.recentIds = this.recentIds.slice();
       p = this.recognizer(photo, source, this.scanControl);
     } catch (e) {
       p = { ok: false, reason: "server", message: "识别服务暂时不可用" };
@@ -1126,10 +1128,11 @@
       return;
     }
     if (handled.next === "unknown") {
-      this.go({ id: "unknown" });
+      this.go({ id: "unknown", clearPhoto: handled.clearPhoto });
       return;
     }
     this.scene = null;
+    this.recentIds = [handled.encounter.creature.id].concat(this.recentIds).slice(0, 5);
     this.go({ id: "encounter", encounter: handled.encounter, prepare: true });
   };
 
@@ -1704,7 +1707,7 @@
     ctx.fillRect(0, 0, W, H);
     var message = this.wxConsent.readFailed
       ? "微信暂时无法打开隐私保护指引。请重试查看，或点「不同意」返回。"
-      : "你拍摄或选择的照片会压缩后发送给云端和智谱 AI，用于识别场景、寻找宝贝。我们不分析人脸。仅当你选择保存合影时，才会写入相册。";
+      : "压缩照片和本轮最近遇见的最多 5 个宝贝编号会发给云端 AI 选角。我们不分析人脸。仅当你选择保存合影时，才会写入相册。";
     setFont(ctx, 14, false);
     var lines = wrapText(ctx, message, inner);
     var height = 176 + lines.length * 21;
@@ -1738,7 +1741,7 @@
     var mx = 16;
     var mw = W - mx * 2;
     var body =
-      "照片会上传用于识别环境，不分析人脸。本机临时展示本轮照片。" +
+      "上传照片及最近遇见的最多 5 个宝贝编号供 AI 选角，不分析人脸。" +
       "使用云存储时，识别后会尝试删除临时照片，删除失败可能短暂留存。" +
       "只有主动选择保存或分享合影时，合影才会保存或分享。";
     setFont(ctx, 13, false);
@@ -1848,8 +1851,11 @@
     var H = this.designHeight;
     var cy = H / 2 - 60;
     doodle.fit(this.ctx, this.images["lukou-ge"], W / 2 - 83, cy - 188, 166, 160);
-    this.text("看不太清", W / 2, cy, 22, COLORS.text, "center", true);
-    this.paragraph("无法判断场景，请重新拍一张。\n（不会手动选场景）", W / 2, cy + 22, W - 48, 13, COLORS.muted, 21);
+    this.text("这次没找到宝贝", W / 2, cy, 22, COLORS.text, "center", true);
+    var message = this.screen.clearPhoto
+      ? "认出了环境，但没有匹配的宝贝。\n本次不扣扫描次数。"
+      : "画面看不清，本次已用 1 次扫描。\n换个角度，试试拍下更多环境细节。";
+    this.paragraph(message, W / 2, cy + 22, W - 48, 13, COLORS.muted, 21);
     this.drawButton("retry", "重新拍一张", 18, cy + 90, W - 36, 52, "primary");
     this.drawButton("home", "回首页", 18, cy + 152, W - 36, 50, "secondary");
   };

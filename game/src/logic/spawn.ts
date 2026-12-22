@@ -1,16 +1,5 @@
-import {
-  CATCH_ZONE_RATIO,
-  CREATURES,
-  RARITY_SPAWN_WEIGHT,
-  type Creature,
-  type Rarity,
-} from "../data/creatures";
-import {
-  isUnknownEnvironment,
-  matchScore,
-  normalizeTags,
-  sceneDisplayLabel,
-} from "../data/attributes";
+import { CATCH_ZONE_RATIO, getCreature, type Creature, type Rarity } from "../data/creatures";
+import { sceneDisplayLabel } from "../data/attributes";
 
 export interface PhotoAnchor {
   kind: "keyboard" | "strap" | "sofa";
@@ -23,6 +12,8 @@ export interface PhotoAnchor {
 export interface ScanResult {
   environment?: string;
   tags?: string[];
+  creatureId?: string | null;
+  reason?: string;
   anchors?: PhotoAnchor[];
   scene?: string;
   confidence: number;
@@ -37,33 +28,8 @@ export interface Encounter {
   environment?: string;
   tags?: string[];
   anchors?: PhotoAnchor[];
+  reason: string;
   createdAt: number;
-}
-
-function weightedPickRarity(rng: () => number): Rarity {
-  const entries = Object.entries(RARITY_SPAWN_WEIGHT) as [Rarity, number][];
-  const total = entries.reduce((s, [, w]) => s + w, 0);
-  let r = rng() * total;
-  for (const [rarity, w] of entries) {
-    r -= w;
-    if (r <= 0) return rarity;
-  }
-  return "N";
-}
-
-function pickFrom<T>(arr: T[], rng: () => number): T {
-  return arr[Math.floor(rng() * arr.length)]!;
-}
-
-function weightedPickByScore(items: { creature: Creature; score: number }[], rng: () => number): Creature {
-  const total = items.reduce((s, i) => s + i.score, 0);
-  if (total <= 0) return pickFrom(items, rng).creature;
-  let r = rng() * total;
-  for (const item of items) {
-    r -= item.score;
-    if (r <= 0) return item.creature;
-  }
-  return items[items.length - 1]!.creature;
 }
 
 function scanEnvironment(scan: ScanResult): string {
@@ -75,71 +41,27 @@ function scanEnvironment(scan: ScanResult): string {
   return "";
 }
 
-function scanTags(scan: ScanResult): string[] {
-  if (Array.isArray(scan.tags)) return scan.tags;
-  if (typeof scan.scene === "string" && scan.scene && scan.scene !== "unknown") {
-    return [sceneDisplayLabel(scan.scene) || scan.scene];
-  }
-  return [];
-}
-
-export function isUnknownScan(scan: ScanResult | null | undefined): boolean {
-  if (!scan) return true;
-  if (scan.scene === "unknown") return true;
-  return isUnknownEnvironment(scanEnvironment(scan), scanTags(scan));
-}
-
-export function buildScoredPool(scan: ScanResult): {
-  items: { creature: Creature; score: number }[];
-  fallback: boolean;
-  tags: string[];
-} {
-  if (isUnknownScan(scan)) return { items: [], fallback: false, tags: [] };
-  const env = scanEnvironment(scan);
-  const tags = normalizeTags(scanTags(scan), env);
-  const hasRider = Array.isArray(scan.objects) && scan.objects.includes("delivery_rider");
-  const items: { creature: Creature; score: number }[] = [];
-  for (const c of CREATURES) {
-    if (c.isLimited) continue;
-    if (c.triggerObjects?.includes("delivery_rider")) {
-      if (!hasRider) continue;
-      const riderScore = matchScore(c, tags);
-      items.push({ creature: c, score: riderScore > 0 ? riderScore : 1 });
-      continue;
-    }
-    const score = matchScore(c, tags);
-    if (score > 0) items.push({ creature: c, score });
-  }
-  if (items.length > 0) return { items, fallback: false, tags };
-  for (const d of CREATURES) {
-    if (d.isLimited) continue;
-    if (d.triggerObjects?.includes("delivery_rider") && !hasRider) continue;
-    items.push({ creature: d, score: 1 });
-  }
-  return { items, fallback: true, tags };
-}
-
-export function buildPool(scan: ScanResult): Creature[] {
-  return buildScoredPool(scan).items.map((x) => x.creature);
+export function isNoMatch(scan: ScanResult): boolean {
+  return scan.creatureId === null && !!scanEnvironment(scan) &&
+    typeof scan.reason === "string" && !!scan.reason.trim() && scan.reason.length <= 160;
 }
 
 export function spawnCreature(scan: ScanResult, rng: () => number = Math.random): Encounter | null {
-  if (isUnknownScan(scan)) return null;
-  const built = buildScoredPool(scan);
-  if (built.items.length === 0) return null;
-
-  const wanted = weightedPickRarity(rng);
-  const byRarity = built.items.filter((x) => x.creature.rarity === wanted);
-  const pool = byRarity.length > 0 ? byRarity : built.items;
-  const chosen = built.fallback ? pickFrom(pool, rng).creature : weightedPickByScore(pool, rng);
+  if (typeof scan.creatureId !== "string" || typeof scan.reason !== "string" ||
+      !scan.reason.trim() || scan.reason.length > 160) return null;
+  const chosen = getCreature(scan.creatureId);
   const env = scanEnvironment(scan);
+  if (!chosen || chosen.isLimited || !env || env === "无法判断" || env === "未知" || env.toLowerCase() === "unknown") return null;
+  if (chosen.triggerObjects?.some(flag => !Array.isArray(scan.objects) || !scan.objects.includes(flag))) return null;
 
+  // 随机数只用于区分相遇记录。照片落点和捕捉结果均沿用 AI 返回的角色。
   return {
     encounterId: "enc_" + Date.now() + "_" + Math.floor(rng() * 1e6),
     creature: chosen,
-    scene: env || sceneDisplayLabel(scan.scene) || "",
+    scene: env,
     environment: env,
-    tags: built.tags,
+    tags: scan.tags ?? [],
+    reason: scan.reason.trim(),
     ...(scan.anchors?.length ? { anchors: scan.anchors } : {}),
     createdAt: Date.now(),
   };

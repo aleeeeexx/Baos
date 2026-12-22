@@ -136,12 +136,15 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
     ads: { adUnitId: "test-rewarded-ad-unit" },
     recognizer: function (photo, source) {
       var plan = Object.assign({}, window.__mockPlan);
+      var defaults = { subway: "diaohuan-hou", office: "niu-ma", home: "shafa-tudou-mao", street: "lukou-ge" };
+      var creatureId = plan.scene === "unknown" ? null : window.__nextCreatureId || defaults[plan.scene];
+      window.__nextCreatureId = undefined;
       window.__recognizeCalls.push({ source: source, plan: plan });
       return new Promise(function (resolve, reject) {
         setTimeout(function () {
           if (plan.kind === "throw") { reject(new Error("mock reject")); return; }
           if (plan.kind === "fail") { resolve({ ok: false, reason: plan.reason || "network", message: plan.message || "网络连接失败" }); return; }
-          resolve({ ok: true, result: { scene: plan.scene, confidence: 0.9, objects: plan.objects || [] } });
+          resolve({ ok: true, result: { scene: plan.scene, creatureId: creatureId, reason: "模拟选角", confidence: 0.9, objects: plan.objects || [] } });
         }, plan.delay == null ? 400 : plan.delay);
       });
     },
@@ -262,37 +265,8 @@ async function waitScreen(id, timeout = 4000) {
   throw new Error("等待页面 " + id + " 超时，当前 " + (await state()).screen);
 }
 
-const creatureData = createRequire(path.join(MINIGAME, "package.json"))(path.join(MINIGAME, "src/data/creatures.js"));
-const spawnMod = createRequire(path.join(MINIGAME, "package.json"))(path.join(MINIGAME, "src/logic/spawn.js"));
-
-/**
- * 固定随机源，使 spawnCreature 抽到指定角色（不改变抽怪规则，只决定随机数）。
- * spawnCreature 依次取：稀有度（按权重）、该稀有度中的下标（或池中下标）、encounterId。
- */
-function rngSequenceFor(creatureId, scene, hasRider) {
-  const weights = creatureData.RARITY_SPAWN_WEIGHT;
-  const total = Object.values(weights).reduce((a, b) => a + b, 0);
-  const pool = spawnMod.buildPool({ scene, objects: hasRider ? ["delivery_rider"] : [] });
-  const c = pool.find((x) => x.id === creatureId);
-  if (!c) throw new Error("角色不在场景池中：" + creatureId);
-  let before = 0;
-  let found = null;
-  for (const [k, v] of Object.entries(weights)) {
-    if (k === c.rarity) found = before;
-    before += v;
-  }
-  const byR = pool.filter((x) => x.rarity === c.rarity);
-  const r1 = found !== null ? (found + weights[c.rarity] / 2) / total : 0.5;
-  const r2 = found !== null ? (byR.indexOf(c) + 0.5) / byR.length : (pool.indexOf(c) + 0.5) / pool.length;
-  return [r1, r2, 0.5];
-}
-
-async function forceSameCreature(creatureId, scene, hasRider) {
-  const seq = rngSequenceFor(creatureId, scene, hasRider);
-  await page.evaluate((seq) => {
-    let i = 0;
-    window.__BAOS_GAME__.rng = () => seq[i++ % seq.length];
-  }, seq);
+async function forceSameCreature(creatureId) {
+  await page.evaluate(id => { window.__nextCreatureId = id; }, creatureId);
 }
 
 const setPlan = (plan) => page.evaluate((p) => { window.__mockPlan = p; }, plan);
@@ -483,7 +457,7 @@ try {
   // 重复收录：反复扫描直到再次收录同一只
   // Phase 5：抽怪仍走真实的 spawnCreature 和界面流程，只把随机源换成按首次收录的角色反推的固定序列，
   // 让之后的扫描必定再次抽到同一只，避免随机抽怪导致这项检查偶发失败。检查内容不变。
-  await forceSameCreature(caught.id, "subway", false);
+  await forceSameCreature(caught.id);
   let dupOk = false;
   await setPlan({ kind: "scene", scene: "subway", delay: 150 });
   for (let i = 0; i < 40 && !dupOk; i++) {
@@ -538,7 +512,7 @@ try {
   await tap("camera");
   s = await waitScreen("unknown");
   check("unknown → 看不清请重拍", s.screen === "unknown");
-  check("unknown 页提示重新拍一张", s.texts.some((t) => /无法判断场景，请重新拍一张/.test(t)), s.texts);
+  check("unknown 页提示重新拍一张", s.texts.some((t) => /换个角度，试试拍下更多环境细节/.test(t)), s.texts);
   check("unknown 与浏览器版一致：识别成功，扣 1 次", s.remaining === rem - 1, { before: rem, now: s.remaining });
   check("unknown 页没有场景按钮，也没有确认识别结果的按钮", JSON.stringify(s.buttons.map((b) => b.id).sort()) === JSON.stringify(["home", "retry"]), s.buttons.map((b) => b.label));
   await shot("15-unknown");

@@ -179,10 +179,13 @@ window.addEventListener("unhandledrejection", function (e) { window.__errors.pus
     now: function () { var v = localStorage.getItem("__nowMs"); return v ? Number(v) : Date.now(); },
     recognizer: function () {
       var plan = Object.assign({}, window.__mockPlan);
+      var defaults = { subway: "diaohuan-hou", office: "niu-ma", home: "shafa-tudou-mao", street: "lukou-ge" };
+      var creatureId = plan.scene === "unknown" ? null : window.__nextCreatureId || defaults[plan.scene];
+      window.__nextCreatureId = undefined;
       return new Promise(function (resolve) {
         setTimeout(function () {
           if (plan.kind === "fail") { resolve({ ok: false, reason: plan.reason || "network", message: plan.message || "网络连接失败" }); return; }
-          var result = { scene: plan.scene, confidence: 0.9, objects: plan.objects || [] };
+          var result = { scene: plan.scene, creatureId: creatureId, reason: "模拟选角", confidence: 0.9, objects: plan.objects || [] };
           if (plan.environment) { result.environment = plan.environment; result.tags = plan.tags || []; }
           resolve({ ok: true, result: result });
         }, plan.delay == null ? 200 : plan.delay);

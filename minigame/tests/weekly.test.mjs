@@ -124,10 +124,8 @@ test("每周限定仍不进入普通扫描候选", () => {
     { environment: "咖啡馆", tags: ["咖啡"] },
     { scene: "office" },
   ];
-  for (const scan of scans) assert.ok(!spawn.buildPool(scan).some((c) => c.isLimited));
-  for (let i = 0; i < 500; i++) {
-    const e = spawn.spawnCreature(scans[i % scans.length], Math.random);
-    if (e) assert.ok(!e.creature.isLimited);
+  for (const scan of scans) {
+    assert.equal(spawn.spawnCreature({...scan,creatureId:"shengdan-niuma",reason:"圣诞夜加班"}),null);
   }
 });
 

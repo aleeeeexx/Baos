@@ -1,5 +1,5 @@
 /**
- * 云函数 scan：接收压缩照片 → 调视觉模型 → 返回 { scene, confidence, objects } → 删除照片。
+ * 云函数 scan：接收压缩照片 → 调视觉模型 → 返回环境与选角结果 → 删除照片。
  *
  * SCAN_DIRECT_APPID 启用微信身份校验及压缩照片直传，关闭 fileID 和本地测试入口。
  *
@@ -20,7 +20,7 @@
  *                 model_network / model_busy / model_auth / model_error / bad_model_output / server_error
  *   失败时客户端提示重试，不扣扫描次数。
  *
- * 规则：场景只接受 subway / office / home / street / unknown；objects 只保留
+ * 传 recentIds 数组时返回 creatureId 和 reason；objects 只保留
  *       delivery_rider / delivery_bag / delivery_box；忽略人脸；照片识别后删除。
  * 模型：正式通义 qwen3-vl-flash，开发测试可用智谱 glm-4.6v-flashx（见 core.js）。
  * API Key 只放云开发环境变量（VL_API_KEY / DASHSCOPE_API_KEY，或开发测试用 ZHIPU_API_KEY），不进客户端。
@@ -119,7 +119,7 @@ async function main(event, context, deps) {
     }
 
     if (!result) {
-      result = await core.recognizeImage(image, { env: env, fetch: deps.fetch });
+      result = await core.recognizeImage(image, { env: env, fetch: deps.fetch, recentIds: event.recentIds });
     }
   } catch (e) {
     result = { status: 500, body: { error: "server_error", message: "后端内部错误" } };

@@ -11,7 +11,7 @@ export interface Creature {
   series: Series;
   rarity: Rarity;
   scenes: Scene[];
-  /** 环境属性贴合度（抽怪）；scenes 仅用于未收录提示等展示 */
+  /** 旧版环境属性（仅供对照）；scenes 仅用于未收录提示等展示 */
   attributes?: Record<string, number>;
   triggerObjects?: string[];
   flavorText: string;
@@ -29,13 +29,6 @@ export const SCENE_LABEL: Record<Scene, string> = {
 };
 
 export const SERIES_ORDER: Series[] = ["地铁", "办公室", "居家", "马路", "每周限定"];
-
-export const RARITY_SPAWN_WEIGHT: Record<Rarity, number> = {
-  N: 60,
-  R: 27,
-  SR: 10,
-  SSR: 3,
-};
 
 export const CATCH_ZONE_RATIO: Record<Rarity, number> = {
   N: 0.5,

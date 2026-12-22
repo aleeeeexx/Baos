@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Phase 2 自动化测试：小游戏版玩法逻辑 vs 浏览器版 game/src。
- * 2026-12-12：抽怪改为环境属性匹配；本文件仍用旧 scene 字段作输入时，由 spawn 兼容映射为中文环境标签。新规则专项见 spawn-attr.test.mjs / attr-match.test.mjs。
+ * 两端按 AI 决定创建相遇，缺失选角结果时不扣次。
  *
  * 用法（仓库任意目录）：
  *   node minigame/tests/phase2.test.mjs
@@ -76,27 +76,6 @@ const M = {
 };
 
 // ---------- 工具 ----------
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-/** 固定序列随机数；记录调用次数 */
-function seqRng(seq) {
-  let i = 0;
-  const f = () => {
-    const v = seq[i % seq.length];
-    i++;
-    return v;
-  };
-  f.calls = () => i;
-  return f;
-}
 function fixedClock(ms) {
   const RealDate = Date;
   globalThis.Date = class extends RealDate {
@@ -119,7 +98,6 @@ test("内容表：角色数量、字段、场景、稀有度、刷新权重、�
   assert.equal(M.data.CREATURES.length, B.data.CREATURES.length);
   assert.equal(M.data.CREATURES.length, 21);
   assert.deepEqual(plain(M.data.CREATURES), plain(B.data.CREATURES));
-  assert.deepEqual(plain(M.data.RARITY_SPAWN_WEIGHT), plain(B.data.RARITY_SPAWN_WEIGHT));
   assert.deepEqual(plain(M.data.CATCH_ZONE_RATIO), plain(B.data.CATCH_ZONE_RATIO));
   assert.deepEqual(plain(M.data.SCENE_LABEL), plain(B.data.SCENE_LABEL));
   assert.deepEqual(plain(M.data.SERIES_ORDER), plain(B.data.SERIES_ORDER));
@@ -167,92 +145,22 @@ test("捕捉判定：成功区居中，边界与浏览器版 main.ts 的公式�
   }
 });
 
-// ---------- 2. 固定随机序列抽怪对比 ----------
-const SCANS = [];
-for (const scene of ["subway", "office", "home", "street", "unknown"]) {
-  for (const objects of [[], ["delivery_rider"], ["cat", "delivery_rider"], ["desk"]]) {
-    SCANS.push({ scene, confidence: 0.9, objects });
-  }
-}
-
-test("抽怪：固定随机序列下，浏览器版与小游戏版结果相同（含随机数调用次数）", () => {
-  const sequences = [];
-  // 覆盖各稀有度区间边界：N<0.6, R<0.87, SR<0.97, SSR
-  const edges = [0, 0.5999, 0.6, 0.6001, 0.8699, 0.87, 0.8701, 0.9699, 0.97, 0.9701, 0.999999];
-  for (const a of edges) for (const b of [0, 0.2, 0.34, 0.5, 0.67, 0.8, 0.9999]) for (const c of [0, 0.5, 0.999999]) sequences.push([a, b, c]);
-  for (let seed = 1; seed <= 300; seed++) {
-    const g = mulberry32(seed);
-    sequences.push([g(), g(), g()]);
-  }
-  let compared = 0;
+test("全角色逐只核对，两端跨系列选角不受随机值和标签影响", () => {
   const restore = fixedClock(1797000000000);
   try {
-    for (const scan of SCANS) {
-      for (const seq of sequences) {
-        const rb = seqRng(seq);
-        const rm = seqRng(seq);
-        const eb = B.spawn.spawnCreature(scan, rb);
-        const em = M.spawn.spawnCreature(scan, rm);
-        assert.deepEqual(plain(em), plain(eb), "scan=" + JSON.stringify(scan) + " seq=" + seq);
-        assert.equal(rm.calls(), rb.calls(), "随机数调用次数不同");
-        compared++;
+    for (const c of M.data.CREATURES) {
+      const result = {environment: "咖啡馆", tags: ["手机"], confidence: 0.9,
+        creatureId: c.id, reason: "模拟画面", objects: c.triggerObjects || []};
+      for (const seed of [0, 0.6, 0.87, 0.97, 0.999]) {
+        const web = B.spawn.spawnCreature(result, () => seed);
+        const mini = M.spawn.spawnCreature(result, () => seed);
+        assert.deepEqual(plain(mini), plain(web));
+        assert.equal(mini?.creature.id, c.isLimited ? undefined : c.id);
       }
     }
   } finally {
     restore();
   }
-  console.log("    对比了 " + compared + " 组（" + SCANS.length + " 种识别结果 × " + sequences.length + " 个固定序列）");
-});
-
-test("抽怪：默认随机源 Math.random 下，用同一固定序列两边结果相同", () => {
-  const orig = Math.random;
-  try {
-    for (const scan of SCANS) {
-      for (let seed = 1; seed <= 200; seed++) {
-        Math.random = mulberry32(seed);
-        const eb = B.spawn.spawnCreature(scan);
-        Math.random = mulberry32(seed);
-        const em = M.spawn.spawnCreature(scan);
-        assert.equal(em && em.creature.id, eb && eb.creature.id);
-        assert.equal(em && em.scene, eb && eb.scene);
-        assert.equal(em === null, eb === null);
-      }
-    }
-  } finally {
-    Math.random = orig;
-  }
-});
-
-// ---------- 3. 外卖员规则 ----------
-test("外卖员：看到 delivery_rider 时铁胆机车虾只加入候选池，不保证出现；没看到时不进池", () => {
-  const XIA = "tiedan-jiche-xia";
-  for (const scene of ["subway", "office", "home", "street"]) {
-    const withRider = { scene, confidence: 0.9, objects: ["delivery_rider"] };
-    const noRider = { scene, confidence: 0.9, objects: [] };
-    const poolR = M.spawn.buildPool(withRider).map((c) => c.id);
-    const poolN = M.spawn.buildPool(noRider).map((c) => c.id);
-    assert.ok(poolR.includes(XIA), scene + " 看到外卖员时候选池应包含铁胆机车虾");
-    assert.ok(!poolN.includes(XIA), scene + " 没看到外卖员时候选池不应包含铁胆机车虾");
-    assert.deepEqual(poolR.filter((id) => id !== XIA), poolN, "除铁胆机车虾外候选池不变");
-
-    let xiaR = 0, otherR = 0, xiaN = 0, n = 0;
-    for (let seed = 1; seed <= 3000; seed++) {
-      for (const [scan, isRider] of [[withRider, true], [noRider, false]]) {
-        const eb = B.spawn.spawnCreature(scan, mulberry32(seed));
-        const em = M.spawn.spawnCreature(scan, mulberry32(seed));
-        assert.equal(em.creature.id, eb.creature.id);
-        if (isRider) em.creature.id === XIA ? xiaR++ : otherR++;
-        else if (em.creature.id === XIA) xiaN++;
-      }
-      n++;
-    }
-    assert.ok(xiaR > 0, scene + " 看到外卖员时铁胆机车虾应当可能出现");
-    assert.ok(otherR > 0, scene + " 看到外卖员时不应保证出现铁胆机车虾");
-    assert.equal(xiaN, 0);
-    console.log("    " + scene + ": 看到外卖员 " + n + " 次 → 铁胆机车虾 " + xiaR + " 次，其他 " + otherR + " 次；没看到 → 铁胆机车虾 " + xiaN + " 次");
-  }
-  for (const scan of SCANS) assert.ok(!M.spawn.buildPool(scan).some((c) => c.isLimited));
-  assert.equal(M.spawn.spawnCreature({ scene: "unknown", confidence: 0, objects: ["delivery_rider"] }), null);
 });
 
 // ---------- 4. 每日次数 ----------
@@ -453,6 +361,7 @@ async function browserScan(mock, initialDaily) {
     await page.setRequestInterception(true);
     page.on("request", (req) => {
       if (!req.url().includes("/api/scan")) return req.continue();
+      assert.equal(req.headers()["x-baos-recent"], "[]");
       if (mock === "network") return req.abort("failed");
       return req.respond({ status: mock.status, contentType: "application/json", body: JSON.stringify(mock.body) });
     });
@@ -479,9 +388,10 @@ async function browserScan(mock, initialDaily) {
       left: window.__baos.remainingScans(),
       encounter: !!document.querySelector("#catch"),
       retry: !!document.querySelector("#retry"),
+      detail: document.querySelector("#screen")?.textContent || "",
       heading: document.querySelector("h2")?.textContent || "",
     }));
-    if (mock.body?.scene === "unknown") {
+    if (mock.body?.creatureId === null) {
       await page.click("#retry");
       await page.waitForSelector("#file-album", { timeout: 2000 });
       await page.evaluate(() => window.__baos.go({ id: "unknown" }));
@@ -494,14 +404,18 @@ async function browserScan(mock, initialDaily) {
   }
 }
 
-const office = { environment: "办公室", tags: ["办公室"], confidence: 0.9, objects: [] };
+const office = { creatureId: "niu-ma", reason: "桌上堆着文件", environment: "办公室", tags: ["办公室"], confidence: 0.9, objects: [] };
 const withKeyboard = { ...office, anchors: [{ kind: "keyboard", box: [0.18, 0.55, 0.82, 0.78], confidence: 0.91 }] };
+const noMatch = {environment: "海滩", creatureId: null, reason: "画面清晰，只有海浪和沙子", tags: ["海浪"], objects: []};
 const OUTCOMES = {
+  clear_empty: { mock: {status:200, body:noMatch}, outcome: {ok:true, result:noMatch} },
   office_plain: { mock: { status: 200, body: office }, outcome: { ok: true, result: office } },
   office_located: { mock: { status: 200, body: withKeyboard }, outcome: { ok: true, result: withKeyboard } },
-  success_subway: { mock: { status: 200, body: { scene: "subway", confidence: 0.9, objects: [] } }, outcome: { ok: true, result: { scene: "subway", confidence: 0.9, objects: [] } } },
-  success_rider: { mock: { status: 200, body: { scene: "street", confidence: 0.8, objects: ["delivery_rider"] } }, outcome: { ok: true, result: { scene: "street", confidence: 0.8, objects: ["delivery_rider"] } } },
-  unknown: { mock: { status: 200, body: { scene: "unknown", confidence: 0.2, objects: [] } }, outcome: { ok: true, result: { scene: "unknown", confidence: 0.2, objects: [] } } },
+  success_subway: { mock: { status: 200, body: { environment: "地铁", creatureId: "dianche-zhi-lang", reason: "模拟选角", confidence: 0.9, objects: [] } }, outcome: { ok: true, result: { environment: "地铁", creatureId: "dianche-zhi-lang", reason: "模拟选角", confidence: 0.9, objects: [] } } },
+  success_rider: { mock: { status: 200, body: { environment: "马路", creatureId: "tiedan-jiche-xia", reason: "模拟选角", confidence: 0.8, objects: ["delivery_rider"] } }, outcome: { ok: true, result: { environment: "马路", creatureId: "tiedan-jiche-xia", reason: "模拟选角", confidence: 0.8, objects: ["delivery_rider"] } } },
+  unknown: { mock: { status: 200, body: { environment: "无法判断", creatureId: null, reason: "模拟选角", confidence: 0.2, objects: [] } }, outcome: { ok: true, result: { environment: "无法判断", creatureId: null, reason: "模拟选角", confidence: 0.2, objects: [] } } },
+  missing_id: { mock: { status: 200, body: { environment: "地铁", tags: ["地铁"] } }, outcome: { ok: false, reason: "server" } },
+  invalid_id: { mock: { status: 200, body: { ...office, creatureId: "shengdan-niuma" } }, outcome: { ok: false, reason: "server" } },
   server_error: { mock: { status: 500, body: { error: "server" } }, outcome: { ok: false, reason: "server", message: "识别服务暂时不可用" } },
   model_busy: { mock: { status: 503, body: { error: "model_busy" } }, outcome: { ok: false, reason: "server", message: "识别服务有点忙" } },
   model_timeout: { mock: { status: 504, body: { error: "model_timeout" } }, outcome: { ok: false, reason: "timeout", message: "识别超时了" } },
@@ -530,8 +444,9 @@ test("浏览器百宝册：未收录仅显示剪影，已有存档恢复彩色�
     await page.goto(baseUrl);
     await page.click("#privacy-ok");
     await page.click("#btn-album");
-    for (const series of B.data.SERIES_ORDER) {
-      await page.evaluate(series => window.__baos.go({ id: "album", series }), series);
+    for (const [index, series] of B.data.SERIES_ORDER.entries()) {
+      // 首屏已由点击打开，重复挂载会取消刚开始的剪影请求。
+      if (index > 0) await page.evaluate(series => window.__baos.go({ id: "album", series }), series);
       const locked = await page.$$eval(".album-cell", async cells => Promise.all(cells.map(async cell => {
         const img = cell.querySelector("img");
         await img.decode();
@@ -555,7 +470,7 @@ test("浏览器百宝册：未收录仅显示剪影，已有存档恢复彩色�
   }
 });
 
-test("扣次数规则：浏览器版界面实际行为 与 小游戏版逻辑一致（成功和 unknown 扣，失败不扣）", async () => {
+test("扣次数规则：浏览器版界面实际行为 与 小游戏版逻辑一致（相遇和模糊扣，清晰无匹配与失败不扣）", async () => {
   const today = M.daily.shanghaiDate();
   for (const [name, { mock, outcome }] of Object.entries(OUTCOMES)) {
     const init = { date: today, scansUsed: 1, adGranted: 0, freeRetryUsed: 0, adRetryUsed: 0 };
@@ -568,14 +483,16 @@ test("扣次数规则：浏览器版界面实际行为 与 小游戏版逻辑一
     const mUsed = JSON.parse(storage.getItem("baos_daily_v1")).scansUsed - init.scansUsed;
 
     assert.equal(mUsed, bUsed, name + ": 小游戏扣 " + mUsed + "，浏览器扣 " + bUsed);
-    const expectUsed = outcome.ok ? 1 : 0;
+    const expectUsed = outcome.ok && name !== "clear_empty" ? 1 : 0;
     assert.equal(bUsed, expectUsed, name + ": 浏览器版扣次数与预期不符");
-    if (outcome.ok && outcome.result.scene !== "unknown") {
+    if (outcome.ok && outcome.result.creatureId !== null) {
       assert.equal(m.next, "encounter");
       assert.equal(b.afterState.encounter, true, name);
     } else if (outcome.ok) {
       assert.equal(m.next, "unknown");
-      assert.equal(b.afterState.heading, "看不太清", name);
+      assert.equal(Boolean(m.clearPhoto), name === "clear_empty");
+      assert.match(b.afterState.detail, name === "clear_empty" ? /本次不扣扫描次数/ : /本次已用 1 次扫描/);
+      assert.equal(b.afterState.heading, "这次没找到宝贝", name);
     } else {
       assert.equal(m.next, "error");
       assert.equal(b.afterState.heading, "识别失败", name);

@@ -18,5 +18,5 @@ export function sample(index) {
   const anchor = { kind:enabled[k], confidence:positive ? .91 : .6, box };
   const anchors = !positive && n<5 ? [] : [anchor];
   return { index, id, width, height, random, positive, kind:enabled[k], box, contactX, contactY, surface,
-    response:{ environment, tags:[tag], objects:[], confidence:.95, anchors } };
+    response:{ creatureId:id, reason:tag, environment, tags:[tag], objects:[], confidence:.95, anchors } };
 }

@@ -27,7 +27,7 @@ try {
           if(url!=="/api/scan"||options.method!=="POST"||options.body.type!=="image/jpeg")throw Error("Unexpected upload");
           window.calls++;
           return Response.json({
-            environment:"办公室工位",tags:["木质桌面","显示器","键盘鼠标","咖啡杯","绿植","笔记本","铅笔"],
+            creatureId:"niu-ma",reason:"加班工位",environment:"办公室工位",tags:["木质桌面","显示器","键盘鼠标","咖啡杯","绿植","笔记本","铅笔"],
             objects:[],confidence:.95,anchors:[{kind:"keyboard",box:[.18,.51,.82,.67],confidence:.91}]
           });
         };

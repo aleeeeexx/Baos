@@ -14,13 +14,6 @@ var SCENE_LABEL = {
 
 var SERIES_ORDER = ["地铁", "办公室", "居家", "马路", "每周限定"];
 
-var RARITY_SPAWN_WEIGHT = {
-  N: 60,
-  R: 27,
-  SR: 10,
-  SSR: 3,
-};
-
 var CATCH_ZONE_RATIO = {
   N: 0.5,
   R: 0.35,
@@ -300,7 +293,6 @@ function creaturesBySeries(series) {
 module.exports = {
   SCENE_LABEL: SCENE_LABEL,
   SERIES_ORDER: SERIES_ORDER,
-  RARITY_SPAWN_WEIGHT: RARITY_SPAWN_WEIGHT,
   CATCH_ZONE_RATIO: CATCH_ZONE_RATIO,
   CREATURES: CREATURES,
   getCreature: getCreature,

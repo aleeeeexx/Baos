@@ -2,9 +2,15 @@
 
 正式环境把视觉模型 API Key、抽怪与收录都放在云函数里，**不要写进客户端**。
 
+## AI 选角
+
+浏览器与小游戏的本地 HTTP 请求通过 `X-Baos-Recent` 传 JSON 数组，云函数调用把 `recentIds` 和图片参数放在同一层。首次传空数组，后续最多带五次相遇的角色 ID，最新在前。旧客户端省略该字段时仅识别环境。
+
+部署时先更新完整的 `scan/` 目录，包含 [候选名册](scan/roster.json) 和 [选角校验](scan/selection.js)，再更新小游戏。新协议返回原环境信息和 `creatureId`、`reason`。明确无匹配时 ID 为 JSON null。画面可辨认时给出环境名且不扣次，无法辨认时返回“无法判断”并扣一次。缺失选角字段、选择限定角色或未满足机车虾的配送员条件时返回错误。详见[分阶段验收](../docs/13-AI选角实施与验收.md)。
+
 ## scan 微信体验版
 
-当服务端设置 `SCAN_DIRECT_APPID`、发版脚本设置 `BAOS_WECHAT_DIRECT_PHOTO=1` 时，客户端将最长边 1024 像素、大小不超过 720 KiB 的压缩照片编码到 `{ photo }` 直接调用 `scan`，无需创建存储桶。服务端只接受匹配 AppID 且带微信 OPENID 的请求，忽略请求中自报的身份。每个运行实例对同一 OPENID 设 3 秒间隔，不能代替全局配额。照片不写入应用云存储，识别时会发送给已配置的视觉模型供应商。不要开启请求体日志。
+当服务端设置 `SCAN_DIRECT_APPID`、发版脚本设置 `BAOS_WECHAT_DIRECT_PHOTO=1` 时，客户端将最长边 1024 像素、大小不超过 720 KiB 的压缩照片编码到 `{ photo, recentIds }` 直接调用 `scan`，无需创建存储桶。服务端只接受匹配 AppID 且带微信 OPENID 的请求，忽略请求中自报的身份。每个运行实例对同一 OPENID 设 3 秒间隔，不能代替全局配额。照片不写入应用云存储，识别时会发送给已配置的视觉模型供应商。不要开启请求体日志。
 
 使用事件云函数、Node.js 20.19、入口 `index.main`、256 MB 内存、32 秒超时。在独立部署目录从锁文件 `npm ci --ignore-scripts` 后连同依赖上传。体验环境使用 `SCAN_PROVIDER=qwen`、`SCAN_MODEL=qwen3.7-flash`、`SCAN_MODEL_TIMEOUT_MS=24000`，在云函数环境变量中配置 `DASHSCOPE_API_KEY`。回退时同时设置 `SCAN_PROVIDER=zhipu` 和 `SCAN_MODEL=glm-4.6v-flashx`，并保留云端的 `ZHIPU_API_KEY`。没有微信上下文的 CLI 调用预期返回 `403 wechat_required`。用真机测试拍照成功、失败不扣次数以及重试。
 
@@ -12,7 +18,7 @@
 
 `scan/` 按本地识别后端 [`game/server/scan-api.mjs`](../game/server/scan-api.mjs) 的规则实现：
 
-- 输入：`{ fileID }`（小游戏先用 `wx.cloud.uploadFile` 上传压缩后的照片）；本地联调可用 `{ imageBase64 }`。
+- 输入：`{ fileID, recentIds }`（小游戏先用 `wx.cloud.uploadFile` 上传压缩后的照片）；本地联调可用 `{ imageBase64 }`。
 - 使用 `environment` 和 `tags` 描述环境，兼容旧 `scene` 值 `subway` / `office` / `home` / `street` / `unknown`。缺少有效环境和兼容场景时返回 `bad_model_output`。
 - `objects` 只保留 `delivery_rider` / `delivery_bag` / `delivery_box`。
 - 提示词与本地后端相同：只根据周围环境判断，忽略人脸，不做人脸分析。
@@ -34,7 +40,7 @@
 
 | 函数 | 作用 | 状态 |
 | --- | --- | --- |
-| `spawn` | 按场景与稀有度权重抽怪，写入 encounters | 占位 |
+| `spawn` | 历史占位，当前由 scan 一次完成识别与选角 | 占位 |
 | `catch` | 校验 encounter，成功则写入百宝册 | 未创建 |
 | `album` | 读取用户百宝册 | 未创建 |
 | `dailyQuota` | 每日扫描 / 广告加次 | 未创建 |

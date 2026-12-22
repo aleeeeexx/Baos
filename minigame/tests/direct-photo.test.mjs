@@ -41,7 +41,7 @@ test("真机没有 getImageInfo 时，竖拍按解码尺寸缩放为 JPEG 后仅
   assert.equal(calls.length,1);
   assert.equal(calls[0].name,"scan");
   assert.equal(calls[0].config.env,"test-env");
-  assert.deepEqual(calls[0].data,{photo:jpg.toString("base64")});
+  assert.deepEqual(calls[0].data,{photo:jpg.toString("base64"),recentIds:[]});
 });
 
 test("取图信息报错、临时文件无法读取时使用内存导出，大图继续缩小后只发送一次",async()=>{

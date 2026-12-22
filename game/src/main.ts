@@ -8,7 +8,7 @@ import {
 import { sceneDisplayLabel } from "./data/attributes";
 import { unlock } from "./pop/sound";
 import { recognizePhoto } from "./logic/scan";
-import { spawnCreature, catchZoneRatio, isUnknownScan, type Encounter } from "./logic/spawn";
+import { spawnCreature, catchZoneRatio, isNoMatch, type Encounter } from "./logic/spawn";
 import {
   remainingScans,
   consumeScan,
@@ -27,7 +27,7 @@ type Screen =
   | { id: "home" }
   | { id: "scan" }
   | { id: "recognizing"; controller: AbortController }
-  | { id: "unknown" }
+  | { id: "unknown"; clearPhoto?: boolean }
   | { id: "error"; message: string }
   | { id: "encounter"; encounter: Encounter }
   | { id: "catch"; encounter: Encounter }
@@ -92,7 +92,7 @@ function renderPrivacyIfNeeded(): boolean {
   const backdrop = el(`<div class="modal-backdrop"><div class="modal">
     <h2>隐私说明</h2>
     <p class="muted" style="margin:10px 0 16px;line-height:1.6">
-      照片会上传用于识别环境，不分析人脸。本地识别后端只在内存中处理照片，本机临时展示本轮照片。
+      照片和本次游戏最近遇见的最多 5 个宝贝编号会上传给 AI 选角，不分析人脸。本地识别后端只在内存中处理照片，本机临时展示本轮照片。
       只有主动选择保存或分享合影时，合影才会保存或分享。
     </p>
     <button class="btn" id="privacy-ok">同意并继续</button>
@@ -183,31 +183,36 @@ function startRecognize(photo: Blob) {
     showNote("今日扫描", "今日扫描次数不足");
     return;
   }
-  // 识别成功（含 unknown）后才扣次数；失败 / 超时不扣
+  // 只在遇见宝贝或画面无法判断时扣次。
   photoUrl = URL.createObjectURL(photo);
   const request = { id: "recognizing", controller: new AbortController() } as const;
   go(request);
   void runRecognize(photo, request);
 }
 
+let recentIds: string[] = [];
+
 async function runRecognize(photo: Blob, request: Extract<Screen, { id: "recognizing" }>) {
-  const outcome = await recognizePhoto(photo, request.controller.signal);
+  const outcome = await recognizePhoto(photo, request.controller.signal, recentIds);
   if (screen !== request) return;
   if (!outcome.ok) {
     go({ id: "error", message: outcome.message });
     return;
   }
-  consumeScan();
   const result = outcome.result;
-  if (isUnknownScan(result)) {
-    go({ id: "unknown" });
+  if (isNoMatch(result)) {
+    const clearPhoto = result.environment !== "无法判断";
+    if (!clearPhoto) consumeScan();
+    go({ id: "unknown", clearPhoto });
     return;
   }
   const encounter = spawnCreature(result);
   if (!encounter) {
-    go({ id: "unknown" });
+    go({ id: "error", message: "选角结果异常，请重试" });
     return;
   }
+  consumeScan();
+  recentIds = [encounter.creature.id, ...recentIds].slice(0, 5);
   go({ id: "encounter", encounter });
   const current = screen;
   const ready = await loadScene(photoUrl, encounter.creature.id, encounter.anchors);
@@ -245,12 +250,14 @@ function renderError(message: string) {
   node.querySelector("#home")!.addEventListener("click", () => go({ id: "home" }));
 }
 
-function renderUnknown() {
+function renderUnknown(clearPhoto = false) {
   root.innerHTML = "";
   const node = el(`<div class="hero">
     <img class="spot" src="/doodle/lukou-ge.jpg" alt="" />
-    <h2>看不太清</h2>
-    <p class="muted" style="text-align:center;line-height:1.6">无法判断场景，请重新拍一张。<br/>（不会手动选场景）</p>
+    <h2>这次没找到宝贝</h2>
+    <p class="muted" style="text-align:center;line-height:1.6">${clearPhoto
+      ? "认出了环境，但没有匹配的宝贝。本次不扣扫描次数。"
+      : "画面看不清，本次已用 1 次扫描。换个角度，试试拍下更多环境细节。"}</p>
     <button class="btn" id="retry">重新拍一张</button>
     <button class="btn secondary" id="home">回首页</button>
   </div>`);
@@ -629,7 +636,7 @@ function render() {
       renderRecognizing();
       break;
     case "unknown":
-      renderUnknown();
+      renderUnknown(screen.clearPhoto);
       break;
     case "error":
       renderError(screen.message);

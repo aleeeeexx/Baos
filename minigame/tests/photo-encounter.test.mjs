@@ -23,7 +23,7 @@ test("提示只累计前台可点击时间，重绘不改变位置", () => {
 
 test("点空、点箭头、连点、失败重试、一次入册", async () => {
   const {g,tap} = bootGame();
-  g.recognizer = () => ({ok:true,result:{environment:"地铁",tags:["吊环"]}});
+  g.recognizer = () => ({ok:true,result: {creatureId:"diaohuan-hou",reason:"吊环",environment:"地铁",tags:["吊环"]}});
   g.startRecognize({tempFilePath:"wxfile://test"},"album");
   await new Promise(r=>setImmediate(r));
   assert.ok(g.buttons.some(b=>b.id==="catch"),"无贴纸时可用旧页");

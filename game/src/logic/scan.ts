@@ -62,11 +62,14 @@ export function validResult(data: unknown): ScanResult | null {
     : [];
   if (typeof d.environment === "string" && d.environment.trim()) {
     let environment = d.environment.trim();
-    if (environment.toLowerCase() === "unknown") environment = "无法判断";
+    if (environment.toLowerCase() === "unknown" || environment === "未知") environment = "无法判断";
     const tags = Array.isArray(d.tags)
       ? d.tags.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => t.trim())
       : [];
-    return withAnchors({ environment, tags, confidence, objects }, d.anchors);
+    const result: ScanResult = { environment, tags, confidence, objects };
+    if (d.creatureId === null || typeof d.creatureId === "string") result.creatureId = d.creatureId;
+    if (typeof d.reason === "string") result.reason = d.reason;
+    return withAnchors(result, d.anchors);
   }
   if (typeof d.scene === "string" && (LEGACY_SCENES as readonly string[]).includes(d.scene)) {
     const scene = d.scene;
@@ -93,7 +96,7 @@ export function validResult(data: unknown): ScanResult | null {
  * 真实识别：把照片发给本地后端，由后端调用视觉模型。
  * API Key 只在后端，客户端不接触。失败时不回退到模拟结果。
  */
-export async function recognizePhoto(image: Blob, signal?: AbortSignal): Promise<RecognizeOutcome> {
+export async function recognizePhoto(image: Blob, signal?: AbortSignal, recentIds: string[] = []): Promise<RecognizeOutcome> {
   const controller = new AbortController();
   const cancel = () => controller.abort();
   if (signal?.aborted) cancel();
@@ -109,7 +112,7 @@ export async function recognizePhoto(image: Blob, signal?: AbortSignal): Promise
     if (controller.signal.aborted) return { ok: false, reason: "timeout", message: "识别已结束" };
     const res = await fetch(SCAN_ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": photo.type || "image/jpeg" },
+      headers: { "Content-Type": photo.type || "image/jpeg", "X-Baos-Recent": JSON.stringify(recentIds) },
       body: photo,
       signal: controller.signal,
     });

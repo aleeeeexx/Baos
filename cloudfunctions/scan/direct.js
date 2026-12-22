@@ -23,7 +23,7 @@ async function scan(event, cloud, env, fetchImpl) {
   if (recent.get(user.OPENID) > now) return { statusCode: 429, error: "model_busy" };
   recent.set(user.OPENID, now + 3000);
   try {
-    const out = await core.recognizeImage(Buffer.from(photo, "base64"), { env, fetch: fetchImpl });
+    const out = await core.recognizeImage(Buffer.from(photo, "base64"), { env, fetch: fetchImpl, recentIds: event.recentIds });
     return Object.assign({ statusCode: out.status }, out.body);
   } catch {
     return { statusCode: 500, error: "server_error" };

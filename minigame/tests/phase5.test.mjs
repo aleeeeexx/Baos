@@ -151,7 +151,7 @@ test("storage：写入失败时，扫描扣次和百宝册收录在同一次运�
   const svc = servicesMod.createServices(wx);
   assert.equal(svc.remainingScans(), 5);
   wx.opts.setThrows = true;
-  const out = svc.handleRecognizeOutcome({ ok: true, result: { scene: "subway", confidence: 0.9, objects: [] } }, { rng: () => 0.1 });
+  const out = svc.handleRecognizeOutcome({ ok: true, result: { creatureId:"diaohuan-hou", reason:"吊环", scene: "subway", confidence: 0.9, objects: [] } }, { rng: () => 0.1 });
   assert.equal(out.consumed, true, "扣次应当生效");
   assert.equal(svc.remainingScans(), 4, "扣次后剩余 4，而不是读到旧值 5");
   svc.album.addCatch("niu-ma", "office");

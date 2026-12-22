@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>《宝的梦》角色审稿册</title>
+<style>
+:root{color-scheme:light;--paper:#f6f3ea;--ink:#1d2e2a;--muted:#4c5f56;--rule:#d3dbd0;--accent:#246047}
+*{box-sizing:border-box} [hidden]{display:none!important} html{scroll-margin-top:12px} body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 "Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+a{color:#245841;text-underline-offset:.22em} :focus-visible{outline:3px solid #89600c;outline-offset:3px}
+header{background:#17392e;color:#fffcf3;padding:clamp(24px,5vw,66px) max(20px,calc((100vw - 1500px)/2))}
+h1,h2,h3,h4,p{margin:0} h1{font-size:clamp(30px,4.8vw,58px);line-height:1.16;margin-bottom:14px;letter-spacing:-.03em}
+header p{color:#def0e5} nav{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:18px} nav a{color:#fff3bf}
+main,footer{max-width:1540px;margin:auto;padding:24px 20px}
+.filters{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:12px;align-items:end;background:#fffdf6;border:1px solid var(--rule);border-radius:12px;padding:16px}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+input,select,button{min-width:0;min-height:42px;padding:8px 10px;border:1px solid #91a599;border-radius:6px;background:white;color:var(--ink);font:inherit;width:100%}
+button{cursor:pointer} #result{margin:10px 0 20px;color:var(--muted)} .guide{margin-top:12px;color:var(--muted);font-size:14px}
+.book-section{margin:32px 0 46px} h2{margin-bottom:14px;font-size:25px} h2 span{font-weight:normal;font-size:.62em;color:var(--muted);margin-left:.5em}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:start}
+.card{min-width:0;border:1px solid var(--rule);border-radius:12px;overflow:hidden;background:#fffdf8;scroll-margin-top:14px}
+.card:target{outline:3px solid var(--accent);outline-offset:3px}
+.visual{background:white;border-bottom:1px solid var(--rule);padding:10px 14px}
+.art,.empty-art{width:min(100%,240px);height:240px;margin:auto;display:grid;place-items:center;text-align:center;color:var(--muted)}
+.art img{width:100%;height:100%;object-fit:contain}
+.art.crop{display:block;height:auto;overflow:hidden;position:relative}
+.art.crop img{position:absolute;height:auto;max-width:none}
+.art-meta{font-size:13px;color:var(--muted);text-align:center;min-height:1em}
+.body{padding:16px}.number{font-size:13px;color:var(--muted);display:flex;justify-content:space-between}
+.permalink{text-decoration:none;padding:0 4px}h3{font-size:22px;line-height:1.35;margin:4px 0 10px}
+.tag{display:inline-block;border-radius:5px;background:#f1e8c6;padding:2px 8px;font-size:13px;color:#614c14}
+.tag.final,.tag.v1{background:#e1eee4;color:#1d5b3d}.tag.out{background:#f6e3dc;color:#752e22}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0;border-bottom:1px solid var(--rule);padding-bottom:14px} dl div:last-child{grid-column:span 2} dt{font-size:12px;color:var(--muted)} dd{font-size:14px;margin:0;overflow-wrap:anywhere}
+h4{font-size:15px;margin-bottom:5px}.setting p+p{margin-top:8px}.setting{font-size:14px}.source{font-size:13px}
+.materials{display:grid;gap:12px;margin-top:14px}.materials section{padding:10px 12px;background:#edf3eb;border-radius:7px;font-size:14px}.materials section+section{background:#f8f0dd}
+ul{margin:0;padding-left:1.35em} footer{border-top:1px solid var(--rule);font-size:14px;color:var(--muted)}
+@media(max-width:1040px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:repeat(3,minmax(0,1fr))}.query{grid-column:span 2}}
+@media(max-width:610px){.cards{grid-template-columns:1fr}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{.filters,nav,#result,.permalink{display:none!important}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}header{color:#000;background:#fff}.card{break-inside:avoid}header p{color:#000}}
+.habitat{background:#e7f1ee;border-left:3px solid #418466;margin:14px 0;padding:12px;font-size:15px}.habitat small{color:#256349}.habitat p{margin-top:4px}</style>
+<body><header><h1>《宝的梦》角色审稿册</h1><p>59 只 · 当前设计 51 只 · 待确认创意 1 只 · 旧游戏角色 2 只 · 已淘汰 5 只</p>
+<nav aria-label="审稿册目录"><a href="#group-1">当前设计名册</a><a href="#group-2">待确认创意</a><a href="#group-3">旧游戏角色</a><a href="#group-4">已淘汰存档</a></nav></header>
+<main>
+<form class="filters" role="search">
+<label class="query">查找角色<input id="query" type="search" placeholder="角色名、设计号、出没画面或物料"></label>
+<label>系列<select id="series"><option value="">全部系列</option><option value="地铁">地铁</option><option value="办公室">办公室</option><option value="居家">居家</option><option value="马路">马路</option><option value="每周限定">每周限定</option></select></label>
+<label>审稿状态<select id="state"><option value="">全部状态</option><option value="final">本体已定稿</option><option value="v1">V1 已确认 · 最终版待审</option><option value="draft">有稿 · 定稿待确认</option><option value="candidate">候选 · 待确认</option><option value="old">旧游戏角色 · 设计入库待定</option><option value="out">已淘汰 · 停止制作</option></select></label>
+<label>画稿<select id="art"><option value="">全部画稿状态</option><option>有画稿</option><option>有存档</option><option>未出图</option></select></label>
+<button type="reset">清除筛选</button></form>
+<p class="guide">普通扫描覆盖 20 只，含 2 只旧游戏角色。普通场景也有机会遇见相关的稀有角色。下方画面是更贴合角色故事的例子，实际结果由 AI 结合照片、稀有度和近期相遇记录判断。可搜索“普通扫描”“未接入”或“已淘汰”。</p><p class="guide">地铁正式 V1 共 21 只。09 和 23 的本体有明确的定稿记录，其余 19 只已确认 V1，最终版待审。物料以现存文件和执行记录为准，场景图与捕捉动画按需制作。</p>
+<p id="result" role="status">显示 59 只</p>
+<section class="book-section" id="group-1"><h2>当前设计名册 <span>51 只</span></h2><div class="cards"><article class="card" id="office-01" data-series="办公室" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/niu-ma.jpg" aria-label="牛马 · 打开原图"><img src="../../game/public/doodle/niu-ma.jpg"  alt="牛马 · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">办公室 / 01 <a class="permalink" href="#office-01" aria-label="定位到牛马">#</a></div>
+<h3>牛马</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>N</dd></div><div><dt>游戏配置</dt><dd>No.004 · niu-ma</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>工牌压着没收完的文件，键盘旁堆着咖啡杯。夜里只亮一盏灯的加班工位也很贴切。</p></section><section class="setting"><h4>角色设定</h4><p>牛头马身、脖子上挂工牌、背着一摞文件</p><p>“周一到周五，牛马不停蹄。”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/niu-ma.jpg">原稿</a></li><li><a href="../../game/public/doodle/niu-ma.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/niu-ma.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li><li><a href="../../docs/12-%E7%89%9B%E9%A9%AC%E6%92%95%E7%BA%B8%E5%87%BA%E5%9C%BA%E8%AF%95%E7%8E%A9.md">专属撕纸出场 · 试玩实现</a></li><li><a href="../../minigame/src/niuMaLasso.js">微信端套索动画 · 命中与落空</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>出场与套索动画的正式验收待登记</li><li>本体定稿待确认</li><li>成功场景图（按需）</li></ul></section></div>
+</div></article><article class="card" id="office-02" data-series="办公室" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/shangsi-gou.jpg" aria-label="上司狗 · 打开原图"><img src="../../game/public/doodle/shangsi-gou.jpg"  alt="上司狗 · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">办公室 / 02 <a class="permalink" href="#office-02" aria-label="定位到上司狗">#</a></div>
+<h3>上司狗</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>R</dd></div><div><dt>游戏配置</dt><dd>No.005 · shangsi-gou</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>办公桌上摊着待批文件，旁边放着领带、文件夹或催办便签，像有人刚派完活。</p></section><section class="setting"><h4>角色设定</h4><p>戴领带、叼着文件夹、表情严肃的狗</p><p>“这个需求很简单，今晚能上线吧？”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/shangsi-gou.jpg">原稿</a></li><li><a href="../../game/public/doodle/shangsi-gou.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/shangsi-gou.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="office-03" data-series="办公室" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/plus-1.jpg" aria-label="+1 · 打开原图"><img src="../../game/public/doodle/plus-1.jpg"  alt="+1 · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">办公室 / 03 <a class="permalink" href="#office-03" aria-label="定位到+1">#</a></div>
+<h3>+1</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>R</dd></div><div><dt>游戏配置</dt><dd>No.006 · plus-1</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>工位旁挂着一排工牌，审批单从普通工位传到了小主管桌上。</p></section><section class="setting"><h4>角色设定</h4><p>一只胸前挂着“+1”牌子的小动物（如仓鼠），是上司的上司</p><p>“你的领导还有领导。”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/plus-1.jpg">原稿</a></li><li><a href="../../game/public/doodle/plus-1.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/plus-1.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="office-04" data-series="办公室" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/plus-2.jpg" aria-label="+2 · 打开原图"><img src="../../game/public/doodle/plus-2.jpg"  alt="+2 · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">办公室 / 04 <a class="permalink" href="#office-04" aria-label="定位到+2">#</a></div>
+<h3>+2</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>SR</dd></div><div><dt>游戏配置</dt><dd>No.007 · plus-2</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>隔着两道玻璃门看向走廊尽头的独立办公室，外面还有接待台和多层审批文件。</p></section><section class="setting"><h4>角色设定</h4><p>挂着“+2”牌子、戴眼镜、更高一级的动物</p><p>“听说过我，但没见过我。”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/plus-2.jpg">原稿</a></li><li><a href="../../game/public/doodle/plus-2.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/plus-2.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="office-05" data-series="办公室" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/zongcai.jpg" aria-label="总裁 · 打开原图"><img src="../../game/public/doodle/zongcai.jpg"  alt="总裁 · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">办公室 / 05 <a class="permalink" href="#office-05" aria-label="定位到总裁">#</a></div>
+<h3>总裁</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>SSR</dd></div><div><dt>游戏配置</dt><dd>No.008 · zongcai</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>独立办公室里一把高背老板椅正对整面落地窗，宽桌上只留一杯咖啡，西装搭在椅背。</p></section><section class="setting"><h4>角色设定</h4><p>穿西装、坐老板椅、端着咖啡的狮子</p><p>“格局打开。”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/zongcai.jpg">原稿</a></li><li><a href="../../game/public/doodle/zongcai.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/zongcai.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="office-06" data-series="办公室" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/caiwu.jpg" aria-label="财务 · 打开原图"><img src="../../game/public/doodle/caiwu.jpg"  alt="财务 · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">办公室 / 06 <a class="permalink" href="#office-06" aria-label="定位到财务">#</a></div>
+<h3>财务</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>SR</dd></div><div><dt>游戏配置</dt><dd>No.009 · caiwu</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>计算器旁摊着好几张票据、报销单和印章，像刚开始对账。拍空白票样即可。</p></section><section class="setting"><h4>角色设定</h4><p>戴袖套、抱着计算器、数钱的猫头鹰</p><p>“这张发票不合规。”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/caiwu.jpg">原稿</a></li><li><a href="../../game/public/doodle/caiwu.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/caiwu.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="office-07" data-series="办公室" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/huiyi-ge.jpg" aria-label="会议鸽 · 打开原图"><img src="../../game/public/doodle/huiyi-ge.jpg"  alt="会议鸽 · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">办公室 / 07 <a class="permalink" href="#office-07" aria-label="定位到会议鸽">#</a></div>
+<h3>会议鸽</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>N</dd></div><div><dt>游戏配置</dt><dd>No.010 · huiyi-ge</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>长会议桌上摆着水杯和笔记本，投影还亮着，椅子整齐朝向同一侧。</p></section><section class="setting"><h4>角色设定</h4><p>在会议室里不停点头的鸽子</p><p>“同意同意，散会散会。”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/huiyi-ge.jpg">原稿</a></li><li><a href="../../game/public/doodle/huiyi-ge.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/huiyi-ge.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="office-08" data-series="办公室" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art crop" style="aspect-ratio:1" href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png" aria-label="下班前五分钟来活狗 · 打开原图"><img src="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png" style="width:300%;left:0%;top:0%" alt="下班前五分钟来活狗 · 第三稿" loading="lazy"></a><div class="art-meta">选用第三稿合图 · 左上<div><a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%80%E7%A8%BF.png">合图第一稿</a> / <a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%BA%8C%E7%A8%BF.png">合图第二稿</a></div></div></div>
+<div class="body">
+<div class="number">办公室 / 08 <a class="permalink" href="#office-08" aria-label="定位到下班前五分钟来活狗">#</a></div>
+<h3>下班前五分钟来活狗</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>第三稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>办公桌上的包已经收好，门边时钟快到下班点，键盘上却多了一摞新文件。</p></section><section class="setting"><h4>角色设定</h4><p>快下班了，才摇着尾巴叼来一摞“今天就能做完”的文件。</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png">第三稿</a> · 合图</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="office-09" data-series="办公室" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art crop" style="aspect-ratio:1" href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png" aria-label="画饼充饥老板蛙 · 打开原图"><img src="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png" style="width:300%;left:-100%;top:0%" alt="画饼充饥老板蛙 · 第三稿" loading="lazy"></a><div class="art-meta">选用第三稿合图 · 中上<div><a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%80%E7%A8%BF.png">合图第一稿</a> / <a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%BA%8C%E7%A8%BF.png">合图第二稿</a></div></div></div>
+<div class="body">
+<div class="number">办公室 / 09 <a class="permalink" href="#office-09" aria-label="定位到画饼充饥老板蛙">#</a></div>
+<h3>画饼充饥老板蛙</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>第三稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>会议白板上画着越套越大的圆和向上箭头，桌上摊着空白预算表。</p></section><section class="setting"><h4>角色设定</h4><p>一谈加薪就拿彩笔把空中的饼画大一圈。</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png">第三稿</a> · 合图</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="office-10" data-series="办公室" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art crop" style="aspect-ratio:1" href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png" aria-label="已读不回猫 · 打开原图"><img src="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png" style="width:300%;left:-200%;top:0%" alt="已读不回猫 · 第三稿" loading="lazy"></a><div class="art-meta">选用第三稿合图 · 右上<div><a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%80%E7%A8%BF.png">合图第一稿</a> / <a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%BA%8C%E7%A8%BF.png">合图第二稿</a></div></div></div>
+<div class="body">
+<div class="number">办公室 / 10 <a class="permalink" href="#office-10" aria-label="定位到已读不回猫">#</a></div>
+<h3>已读不回猫</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>第三稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>亮着消息提醒的手机半藏在文件夹后，旁边电脑还停在聊天窗口。用空白演示界面即可。</p></section><section class="setting"><h4>角色设定</h4><p>捂着脸从爪缝里看群消息，等别人接了活才出来点赞。</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png">第三稿</a> · 合图</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="office-11" data-series="办公室" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art crop" style="aspect-ratio:1" href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png" aria-label="摸鱼雷达水母 · 打开原图"><img src="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png" style="width:300%;left:0%;top:-100%" alt="摸鱼雷达水母 · 第三稿" loading="lazy"></a><div class="art-meta">选用第三稿合图 · 左下<div><a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%80%E7%A8%BF.png">合图第一稿</a> / <a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%BA%8C%E7%A8%BF.png">合图第二稿</a></div></div></div>
+<div class="body">
+<div class="number">办公室 / 11 <a class="permalink" href="#office-11" aria-label="定位到摸鱼雷达水母">#</a></div>
+<h3>摸鱼雷达水母</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>第三稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>工位入口对着过道，鼠标旁挤着零食和半藏在键盘下的手机。</p></section><section class="setting"><h4>角色设定</h4><p>一听见脚步声，触手同时藏手机、收饼干、抢鼠标。</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png">第三稿</a> · 合图</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="office-12" data-series="办公室" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art crop" style="aspect-ratio:1" href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png" aria-label="说了半天没重点喇叭 · 打开原图"><img src="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png" style="width:300%;left:-100%;top:-100%" alt="说了半天没重点喇叭 · 第三稿" loading="lazy"></a><div class="art-meta">选用第三稿合图 · 中下<div><a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%80%E7%A8%BF.png">合图第一稿</a> / <a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%BA%8C%E7%A8%BF.png">合图第二稿</a></div></div></div>
+<div class="body">
+<div class="number">办公室 / 12 <a class="permalink" href="#office-12" aria-label="定位到说了半天没重点喇叭">#</a></div>
+<h3>说了半天没重点喇叭</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>第三稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>会议白板被交叉箭头和绕圈的连线占满，只剩角落一个小红点。</p></section><section class="setting"><h4>角色设定</h4><p>说出的话绕成一团乱线，重点成了里面的一粒小红点。</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png">第三稿</a> · 合图</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="office-13" data-series="办公室" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art crop" style="aspect-ratio:1" href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png" aria-label="领导面前忙成蜂 · 打开原图"><img src="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png" style="width:300%;left:-200%;top:-100%" alt="领导面前忙成蜂 · 第三稿" loading="lazy"></a><div class="art-meta">选用第三稿合图 · 右下<div><a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%80%E7%A8%BF.png">合图第一稿</a> / <a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%BA%8C%E7%A8%BF.png">合图第二稿</a></div></div></div>
+<div class="body">
+<div class="number">办公室 / 13 <a class="permalink" href="#office-13" aria-label="定位到领导面前忙成蜂">#</a></div>
+<h3>领导面前忙成蜂</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>第三稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>电脑上开着一路上涨的图表，桌下却摆着脚凳、靠枕和刷视频的手机支架。</p></section><section class="setting"><h4>角色设定</h4><p>躺着刷手机，另一只手高举着一路上涨的进度图给领导看。</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/17-%E5%8A%9E%E5%85%AC%E5%AE%A4%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/%E5%8A%9E%E5%85%AC%E5%AE%A4%E6%96%B0%E5%A2%9E%E5%85%AD%E5%8F%AA-%E7%AC%AC%E4%B8%89%E7%A8%BF.png">第三稿</a> · 合图</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-01" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/01-%E9%A2%A0%E8%BD%A6%E4%B9%8B%E7%8B%BC.png" aria-label="颠车之狼 · 打开原图"><img src="subway/versions/V1/01-%E9%A2%A0%E8%BD%A6%E4%B9%8B%E7%8B%BC.png"  alt="颠车之狼 · V1" loading="lazy"></a><div class="art-meta">正式 V1。六只宝贝彩色涂鸦原稿上排中间裁切（514 × 431）</div></div>
+<div class="body">
+<div class="number">地铁 / 01 <a class="permalink" href="#subway-01" aria-label="定位到颠车之狼">#</a></div>
+<h3>颠车之狼</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>SSR</dd></div><div><dt>游戏配置</dt><dd>No.001 · dianche-zhi-lang</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>拥挤的车厢里，一排吊环齐刷刷偏向一侧，背包挤在扶杆边，画面能看出急刹或颠簸。</p></section><section class="setting"><h4>角色设定</h4><p>已重新加入地铁系列正式角色。沿用此前的形象参考：乱发、大眼睛、大板牙，蓝色小身体和尾巴，一只手抓着黄色吊环，身体随着地铁晃动。V1 已采用用户确认的彩色涂鸦原稿，从上排中间裁出角色和吊环。查看 V1 单图 · 查看六只宝贝彩色涂鸦原稿</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/01-%E9%A2%A0%E8%BD%A6%E4%B9%8B%E7%8B%BC.png">V1</a></li><li><a href="../../game/public/doodle/dianche-zhi-lang.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/dianche-zhi-lang.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>新稿派生资源待定稿后复核</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-07" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/07-%E9%97%B8%E6%9C%BA%E5%91%86%E5%A4%B4%E9%B9%85.png" aria-label="闸机呆头鹅 · 打开原图"><img src="subway/versions/V1/07-%E9%97%B8%E6%9C%BA%E5%91%86%E5%A4%B4%E9%B9%85.png"  alt="闸机呆头鹅 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/01.png，格位 0</div></div>
+<div class="body">
+<div class="number">地铁 / 07 <a class="permalink" href="#subway-07" aria-label="定位到闸机呆头鹅">#</a></div>
+<h3>闸机呆头鹅</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>N</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>闸机前的读卡区旁摊着好几张卡，地面的排队线一路延伸到后面。</p></section><section class="setting"><h4>角色设定</h4><p>脖子上挂着七八张卡，排队时刷了一路手机。走到闸机口才突然张开双翅翻遍全身，身后的队伍挤成手风琴。</p><p>“你们先过呀。”</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/07-%E9%97%B8%E6%9C%BA%E5%91%86%E5%A4%B4%E9%B9%85.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-08" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/08-%E5%B9%B6%E7%BA%BF%E8%9B%87.png" aria-label="并线蛇 · 打开原图"><img src="subway/versions/V1/08-%E5%B9%B6%E7%BA%BF%E8%9B%87.png"  alt="并线蛇 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/01.png，格位 1</div></div>
+<div class="body">
+<div class="number">地铁 / 08 <a class="permalink" href="#subway-08" aria-label="定位到并线蛇">#</a></div>
+<h3>并线蛇</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>R</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>站台两条排队线在车门前汇成一条，侧面还有一条斜插过来的队伍。</p></section><section class="setting"><h4>角色设定</h4><p>身上长着一条白色虚线。先在队伍旁边站得笔直，车门一开，脑袋就拐进队首，尾巴还在原地排队。</p><p>“我没插队，我这排就我一个。”</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/08-%E5%B9%B6%E7%BA%BF%E8%9B%87.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-09" data-series="地铁" data-state="final" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/09-%E6%88%91%E5%8F%88%E4%B8%8D%E4%B8%8B%E4%BD%A0%E6%8C%A4%E6%88%91%E5%B9%B2%E5%98%9B%E8%9F%B9.png" aria-label="我又不下你挤我干嘛蟹 · 打开原图"><img src="subway/versions/V1/09-%E6%88%91%E5%8F%88%E4%B8%8D%E4%B8%8B%E4%BD%A0%E6%8C%A4%E6%88%91%E5%B9%B2%E5%98%9B%E8%9F%B9.png"  alt="我又不下你挤我干嘛蟹 · V1" loading="lazy"></a><div class="art-meta">正式 V1 · 透明底本体定稿。</div></div>
+<div class="body">
+<div class="number">地铁 / 09 <a class="permalink" href="#subway-09" aria-label="定位到我又不下你挤我干嘛蟹">#</a></div>
+<h3>我又不下你挤我干嘛蟹</h3><span class="tag final">本体已定稿</span>
+<dl><div><dt>定稿</dt><dd>已定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>R</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>列车门刚打开，一件大行李正横在出口中间，两侧只留窄缝。</p></section><section class="setting"><h4>角色设定</h4><p>两只大钳各夹一边门框，脚下八只爪子稳稳扎根。每到一站都把肚子往里收一厘米，示意全车人可以下了。</p><p>“我又不下，你挤我干嘛？”</p><p>乱发、歪头、圆眼睛，露着三颗大板牙傻乐。旧名“门神蟹”。</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/09-%E6%88%91%E5%8F%88%E4%B8%8D%E4%B8%8B%E4%BD%A0%E6%8C%A4%E6%88%91%E5%B9%B2%E5%98%9B%E8%9F%B9.png">V1</a></li><li><a href="subway/09-crab-scene.png">成功场景图 · 第五稿定稿</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>未收录剪影与派生资源</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-10" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/10-%E5%8D%A0%E5%BA%A7%E8%A2%8B%E9%BC%A0.png" aria-label="占座袋鼠 · 打开原图"><img src="subway/versions/V1/10-%E5%8D%A0%E5%BA%A7%E8%A2%8B%E9%BC%A0.png"  alt="占座袋鼠 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/01.png，格位 3</div></div>
+<div class="body">
+<div class="number">地铁 / 10 <a class="permalink" href="#subway-10" aria-label="定位到占座袋鼠">#</a></div>
+<h3>占座袋鼠</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>SR</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>一排连座上每个空位都放了一个不同的包，旁边还有人站着。</p></section><section class="setting"><h4>角色设定</h4><p>肚兜里装着三只大小不同的布袋。刚上车就把袋子依次甩到空座上，有人想坐，它便掏出手机催朋友出门。</p><p>“这儿有人了。喂，你起床没？”</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/10-%E5%8D%A0%E5%BA%A7%E8%A2%8B%E9%BC%A0.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-12" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/12-%E8%BD%AC%E8%BA%AB%E5%8C%85%E6%89%93%E5%85%A8%E8%BD%A6%E9%BE%9F.png" aria-label="转身包打全车龟 · 打开原图"><img src="subway/versions/V1/12-%E8%BD%AC%E8%BA%AB%E5%8C%85%E6%89%93%E5%85%A8%E8%BD%A6%E9%BE%9F.png"  alt="转身包打全车龟 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/01.png，格位 4</div></div>
+<div class="body">
+<div class="number">地铁 / 12 <a class="permalink" href="#subway-12" aria-label="定位到转身包打全车龟">#</a></div>
+<h3>转身包打全车龟</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>N</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>狭窄过道里，一个鼓鼓的双肩包横在通道上，侧袋还伸出一截长伞。</p></section><section class="setting"><h4>角色设定</h4><p>龟壳外面又背了一只方方正正的登山包，侧袋插着一把长柄伞。听到报站就扭头找线路图，身后一排乘客依次弯腰。</p><p>“我没挤啊，我脚都没动。”</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/12-%E8%BD%AC%E8%BA%AB%E5%8C%85%E6%89%93%E5%85%A8%E8%BD%A6%E9%BE%9F.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-13" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/13-%E5%A4%96%E6%94%BE%E5%85%AC%E9%B8%A1.png" aria-label="外放公鸡 · 打开原图"><img src="subway/versions/V1/13-%E5%A4%96%E6%94%BE%E5%85%AC%E9%B8%A1.png"  alt="外放公鸡 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/01.png，格位 5</div></div>
+<div class="body">
+<div class="number">地铁 / 13 <a class="permalink" href="#subway-13" aria-label="定位到外放公鸡">#</a></div>
+<h3>外放公鸡</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>SR</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>安静的车厢里，手机正在播放短视频，耳机却搁在旁边，屏幕上能看见音量条。</p></section><section class="setting"><h4>角色设定</h4><p>鸡冠长成五格音量条，耳机稳稳戴在脖子上。短剧播到“夫人，您终于……”就卡住，整节车厢已经听了八遍。它把音量又调大一格。</p><p>“嫌吵你戴耳机呀。”</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/13-%E5%A4%96%E6%94%BE%E5%85%AC%E9%B8%A1.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-14" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/14-%E9%80%9A%E5%8B%A4%E4%B8%80%E5%B0%8F%E6%97%B6%E4%BE%A0.png" aria-label="通勤一小时侠 · 打开原图"><img src="subway/versions/V1/14-%E9%80%9A%E5%8B%A4%E4%B8%80%E5%B0%8F%E6%97%B6%E4%BE%A0.png"  alt="通勤一小时侠 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，16-地铁全员彩绘初稿/02.png，格位 0</div></div>
+<div class="body">
+<div class="number">地铁 / 14 <a class="permalink" href="#subway-14" aria-label="定位到通勤一小时侠">#</a></div>
+<h3>通勤一小时侠</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>SR</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>车窗旁的工牌、站台时钟和跨越许多站的线路图同时入镜，让人想到一小时通勤。</p></section><section class="setting"><h4>角色设定</h4><p>一只靠吃时间行驶的迷你火车头。每天早上八点从家出发，九点准时到工位。它从来没迟到过，也从来没见过自己的八点半。</p><p>造型 方脑袋，车窗是两只困得睁不开的眼睛，车轮下伸出一双穿皮鞋的小短腿。脖子上挂着工牌，背着一截透明车厢，里面整整齐齐码着 60 张金色的“一分钟”车票。</p><p>招牌动作 上车后小短腿原地狂奔，每过一分钟就吃掉一张票。只剩最后一张时，它偷偷把票藏进鞋底，想给自己留一分钟。广播一响“前方到站”，打卡机从胸口弹出来，咔嚓，连鞋一起打了孔。</p><p>到站彩蛋 早上到站，头顶的目的地从“公司”翻成“家”。透明车厢里又装满了 60 张票。</p><p>代表台词 “我九点上班，八点就不属于我了。”</p><p>出没线索 地铁、线路图、站台时钟、工牌。单程一小时是角色故事，玩家拍到相关环境就有机会遇见它，无需实际乘车一小时。</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/14-%E9%80%9A%E5%8B%A4%E4%B8%80%E5%B0%8F%E6%97%B6%E4%BE%A0.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-15" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/15-%E6%97%A9%E9%AB%98%E5%B3%B0%E5%8E%8B%E7%BC%A9%E5%8C%85.png" aria-label="早高峰压缩包 · 打开原图"><img src="subway/versions/V1/15-%E6%97%A9%E9%AB%98%E5%B3%B0%E5%8E%8B%E7%BC%A9%E5%8C%85.png"  alt="早高峰压缩包 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/02.png，格位 1</div></div>
+<div class="body">
+<div class="number">地铁 / 15 <a class="permalink" href="#subway-15" aria-label="定位到早高峰压缩包">#</a></div>
+<h3>早高峰压缩包</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>N</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>车门附近塞满背包和通勤包，几只软包被夹得扁扁的，几乎看不到空隙。</p></section><section class="setting"><h4>角色设定</h4><p>一件穿皮鞋的西装，领带是根巨大的拉链。它站在黄线外时还有胳膊有腿，上车的一瞬间，拉链自己拉到了头顶，整只变成一个薄薄的黄色文件夹，顺着门缝滑了进去。</p><p>下车后，文件夹先弹出一只手，接着是一只鞋。解压进度卡在 99%，另一只鞋还在上一班车上。</p><p>“解压失败。请先腾出一点空间。”</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/15-%E6%97%A9%E9%AB%98%E5%B3%B0%E5%8E%8B%E7%BC%A9%E5%8C%85.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-17" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/17-%E6%8D%A2%E4%B9%98%E5%9C%B0%E9%BE%99.png" aria-label="换乘地龙 · 打开原图"><img src="subway/versions/V1/17-%E6%8D%A2%E4%B9%98%E5%9C%B0%E9%BE%99.png"  alt="换乘地龙 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/02.png，格位 2</div></div>
+<div class="body">
+<div class="number">地铁 / 17 <a class="permalink" href="#subway-17" aria-label="定位到换乘地龙">#</a></div>
+<h3>换乘地龙</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>SR</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>换乘箭头指向一条望不到尽头的瓷砖通道，远处还连着第二段自动步道。</p></section><section class="setting"><h4>角色设定</h4><p>两只眼睛分别是两条线的站标，身体是一条长得看不见尾巴的瓷砖隧道。头在二号线，尾巴在十号线，腰上开了三家便利店。</p><p>它能把自己盘成线路图上的一颗小圆点。乘客一脚踩进去，它就伸个懒腰，展开八百米。</p><p>“地图上咱俩是挨着的。”</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/17-%E6%8D%A2%E4%B9%98%E5%9C%B0%E9%BE%99.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-18" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/18-%E4%B8%8A%E8%BD%A6%E5%BC%80%E6%97%A9%E4%BC%9A%E6%9C%BA%E7%94%B2.png" aria-label="上车开早会机甲 · 打开原图"><img src="subway/versions/V1/18-%E4%B8%8A%E8%BD%A6%E5%BC%80%E6%97%A9%E4%BC%9A%E6%9C%BA%E7%94%B2.png"  alt="上车开早会机甲 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/02.png，格位 3</div></div>
+<div class="body">
+<div class="number">地铁 / 18 <a class="permalink" href="#subway-18" aria-label="定位到上车开早会机甲">#</a></div>
+<h3>上车开早会机甲</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>SSR</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>车厢吊环下展开了笔记本电脑，工牌、鼠标和会议耳机挤在同一个小桌板上。</p></section><section class="setting"><h4>角色设定</h4><p>平时是一张挂在胸前、睡得流口水的工牌。只要主人在车上回老板一个“在”字，它就弹出折叠办公桌，左右肩架起双屏，头顶吊环自动垂下一只鼠标。</p><p>机甲站着开完四十分钟早会，走到公司门口，双屏同时亮起一行红字“迟到 1 分钟”。</p><p>“刚才那四十分钟，算我热身？”</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/18-%E4%B8%8A%E8%BD%A6%E5%BC%80%E6%97%A9%E4%BC%9A%E6%9C%BA%E7%94%B2.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-19" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/19-%E7%AA%A5%E5%B1%8F%E8%BF%BD%E6%9B%B4%E7%B2%BE.png" aria-label="窥屏追更精 · 打开原图"><img src="subway/versions/V1/19-%E7%AA%A5%E5%B1%8F%E8%BF%BD%E6%9B%B4%E7%B2%BE.png"  alt="窥屏追更精 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，16-地铁全员彩绘初稿/02.png，格位 4</div></div>
+<div class="body">
+<div class="number">地铁 / 19 <a class="permalink" href="#subway-19" aria-label="定位到窥屏追更精">#</a></div>
+<h3>窥屏追更精</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>N</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>相邻座位间露出一部正在翻页的电子书，斜侧角度只能看见屏幕的一角。可用演示页。</p></section><section class="setting"><h4>角色设定</h4><p>一颗长着两只小手的眼球，平时薄得像手机防窥膜。隔壁乘客看小说时，它扒着屏幕边框一点点探出头。机主一回头，它立刻缩成一个黑点，假装是前置摄像头。</p><p>遇到付费章节，它比机主先伸手按了购买。</p><p>“等一下，上一页凶手叫什么？”</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/19-%E7%AA%A5%E5%B1%8F%E8%BF%BD%E6%9B%B4%E7%B2%BE.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-20" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/20-%E8%BD%A6%E9%97%A8%E6%80%BB%E5%9C%A8%E8%83%8C%E5%90%8E%E5%BC%80%E5%9C%9F%E8%B1%86.png" aria-label="车门总在背后开土豆 · 打开原图"><img src="subway/versions/V1/20-%E8%BD%A6%E9%97%A8%E6%80%BB%E5%9C%A8%E8%83%8C%E5%90%8E%E5%BC%80%E5%9C%9F%E8%B1%86.png"  alt="车门总在背后开土豆 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/02.png，格位 5</div></div>
+<div class="body">
+<div class="number">地铁 / 20 <a class="permalink" href="#subway-20" aria-label="定位到车门总在背后开土豆">#</a></div>
+<h3>车门总在背后开土豆</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>R</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>车厢一侧的门紧闭，另一侧已经露出站台，地面的方向箭头却朝着关门的一边。</p></section><section class="setting"><h4>角色设定</h4><p>一颗圆滚滚的土豆，套着左右两扇车门拼成的重甲，胸口有一枚能转向的大箭头。进站前总能凭直觉选中一侧，叉开双腿，提前摆好百米起跑姿势。</p><p>身后传来开门声。它不动声色地把头转了半圈，身体还留在原地。</p><p>“我知道开那边。我在给你们让路。”</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/20-%E8%BD%A6%E9%97%A8%E6%80%BB%E5%9C%A8%E8%83%8C%E5%90%8E%E5%BC%80%E5%9C%9F%E8%B1%86.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-23" data-series="地铁" data-state="final" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/23-%E6%88%91%E8%AF%B4%E8%BF%87%E8%B0%A2%E8%B0%A2%E4%BA%86%E4%B8%8D%E8%AE%A9%E5%BA%A7%E6%88%91%E4%BC%9A%E6%89%93%E4%BD%A0%E8%99%8E.png" aria-label="我说过谢谢了不让座我会打你虎 · 打开原图"><img src="subway/versions/V1/23-%E6%88%91%E8%AF%B4%E8%BF%87%E8%B0%A2%E8%B0%A2%E4%BA%86%E4%B8%8D%E8%AE%A9%E5%BA%A7%E6%88%91%E4%BC%9A%E6%89%93%E4%BD%A0%E8%99%8E.png"  alt="我说过谢谢了不让座我会打你虎 · V1" loading="lazy"></a><div class="art-meta">正式 V1 · 圆脚掌本体定稿。<div><a href="subway/23-tiger-line-legs-v1.png">旧版线条腿</a></div></div></div>
+<div class="body">
+<div class="number">地铁 / 23 <a class="permalink" href="#subway-23" aria-label="定位到我说过谢谢了不让座我会打你虎">#</a></div>
+<h3>我说过谢谢了不让座我会打你虎</h3><span class="tag final">本体已定稿</span>
+<dl><div><dt>定稿</dt><dd>已定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>SR（暂定）</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>优先座标志下的座位已满，扶手旁还靠着拐杖，形成明显的让座情境。</p></section><section class="setting"><h4>角色设定</h4><p>它最讲究“礼数”，每次都先说谢谢。至于对方答不答应，它从来没想过。</p><p>定稿造型 橘色幼虎宝宝身配老爷爷人脸。圆虎耳、黑条纹、翘尾巴，秃顶上两道短纹，白鬓、白眉、小八字胡。歪着大脑袋，瞪圆眼睛，露出一口方牙。叉腰的手臂各用一笔细线画出，脚为两只朝前的橘色圆脚掌。白底单角色，画面里没有其他乘客。</p><p>招牌动作 它冲坐着的乘客笑眯眯地说了声“谢谢啊”，就转身倒着往座位上挪。听见对方说“抱歉，我也不舒服”，两道白眉猛地竖起，转身就打了对方一巴掌。</p><p>收尾彩蛋 旁边的乘客起身制止，它立刻把双手背回身后，摆出一脸委屈。只有那条虎尾巴还在一个劲儿地指着座位。</p><p>代表台词 “我都说谢谢了，你怎么还不起来？”</p><p>建议环境属性 优先座标识 3、座位 3、地铁 2。“优先座标识”为拟新增的物件标签，可归入“爱心专座标志”“优先席标志”。</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/23-%E6%88%91%E8%AF%B4%E8%BF%87%E8%B0%A2%E8%B0%A2%E4%BA%86%E4%B8%8D%E8%AE%A9%E5%BA%A7%E6%88%91%E4%BC%9A%E6%89%93%E4%BD%A0%E8%99%8E.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-25" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/25-%E4%BB%96%E8%BF%98%E5%B0%8F%E4%BC%9E.png" aria-label="他还小伞 · 打开原图"><img src="subway/versions/V1/25-%E4%BB%96%E8%BF%98%E5%B0%8F%E4%BC%9E.png"  alt="他还小伞 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/03.png，格位 1</div></div>
+<div class="body">
+<div class="number">地铁 / 25 <a class="permalink" href="#subway-25" aria-label="定位到他还小伞">#</a></div>
+<h3>他还小伞</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>SR</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>连排座位旁撑着一把小花伞，伞下的发光童鞋伸到了邻座边。</p></section><section class="setting"><h4>角色设定</h4><p>造型 一把会护短的大花伞，伞面印着“他还小”，伞底伸出两条穿着发光鞋、闲不住的小短腿。伞柄是一张慈祥的笑脸。</p><p>招牌动作 小脚一路踢着邻座的裤腿。人家刚开口说“小朋友”，伞就猛地撑开，把后半句话弹回去。</p><p>破绽 列车一拐弯，小脚踢到了伞柄。伞面瞬间翻了个底朝天，露出里衬上四个大字“都多大了”。</p><p>代表台词 “他还小，你跟他计较什……都多大了还踢人！”</p><p>建议环境属性 座位 3、地铁 2、雨伞 1。</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/25-%E4%BB%96%E8%BF%98%E5%B0%8F%E4%BC%9E.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-26" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/26-%E5%BC%80%E8%83%AF%E5%9C%86%E8%A7%84.png" aria-label="开胯圆规 · 打开原图"><img src="subway/versions/V1/26-%E5%BC%80%E8%83%AF%E5%9C%86%E8%A7%84.png"  alt="开胯圆规 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/03.png，格位 2</div></div>
+<div class="body">
+<div class="number">地铁 / 26 <a class="permalink" href="#subway-26" aria-label="定位到开胯圆规">#</a></div>
+<h3>开胯圆规</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>R</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>连排座椅中间有一双向两边岔开的鞋，左右两个座位下的空间都被占住。</p></section><section class="setting"><h4>角色设定</h4><p>造型 乱发、圆眼、粉脸蛋，歪着脑袋露出三颗方牙。小红领带下是一枚黄色圆规螺丝。两条圆规腿一头是铅笔，一头是粉笔。</p><p>招牌动作 屁股只占中间半个座，腿一张，左右两边都坐不了人。粉笔还在地上替自己划了道弧线。</p><p>破绽 手机从裤兜滑落，两条腿在半空精准合拢，稳稳夹住。</p><p>代表台词 “我这腿真合不上。刚才那是救手机。”</p><p>建议环境属性 座位 3、地铁 2、领带 1。</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/26-%E5%BC%80%E8%83%AF%E5%9C%86%E8%A7%84.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-28" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/28-%E9%9F%AD%E8%8F%9C%E9%9A%90%E5%A3%AB.png" aria-label="韭菜隐士 · 打开原图"><img src="subway/versions/V1/28-%E9%9F%AD%E8%8F%9C%E9%9A%90%E5%A3%AB.png"  alt="韭菜隐士 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/03.png，格位 3</div></div>
+<div class="body">
+<div class="number">地铁 / 28 <a class="permalink" href="#subway-28" aria-label="定位到韭菜隐士">#</a></div>
+<h3>韭菜隐士</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>N</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>密闭车厢窗边有一只刚打开小口的食品袋，露出咬了一口的韭菜盒子。</p></section><section class="setting"><h4>角色设定</h4><p>原型 把韭菜盒子这类气味重的食物带进密闭车厢，觉得自己吃得够小心，旁人就闻不到。</p><p>造型 白面团头顶扎着一小把韭菜，两手把塑料袋口收得只够露出一张嘴。金黄的韭菜盒子刚缺一角，两缕绿气就绕过它的脑袋，飘向两边捏着鼻子躲开的乘客。</p><p>招牌动作 每咬一口就把袋口拧紧。下一口刚松手，攒了半站的味道一下子全跑了出来。</p><p>破绽 它在袋子里偷偷咬了一口。车厢那头有人问：“韭菜鸡蛋的？”它下意识接了一句：“还放了虾皮。”</p><p>代表台词 “我都躲袋子里吃了，你们咋知道的？”</p><p>建议环境属性 食品袋 3、地铁 2、座位 1。</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/28-%E9%9F%AD%E8%8F%9C%E9%9A%90%E5%A3%AB.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-31" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/31-%E8%93%9D%E7%89%99%E5%8F%9B%E5%BE%92.png" aria-label="蓝牙叛徒 · 打开原图"><img src="subway/versions/V1/31-%E8%93%9D%E7%89%99%E5%8F%9B%E5%BE%92.png"  alt="蓝牙叛徒 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/04.png，格位 0</div></div>
+<div class="body">
+<div class="number">地铁 / 31 <a class="permalink" href="#subway-31" aria-label="定位到蓝牙叛徒">#</a></div>
+<h3>蓝牙叛徒</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>R</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>无线耳机已经拿出盒子，手机却显示扬声器播放，旁边还有地铁座椅或扶手。</p></section><section class="setting"><h4>角色设定</h4><p>造型 一对吵架后分居的无线耳机。左耳戴着指挥家的小领结，右耳抱着一根画着满格信号的假天线。</p><p>招牌动作 主人把两只都塞好，听不清就一格格调高音量。它俩卖力挥手打拍子，全车人陪着听完了两遍《如何成为一个有神秘感的人》。</p><p>破绽 主人终于发现手机一直在外放。刚按下暂停，两只耳机便手拉手宣布连接成功。</p><p>代表台词 “刚才大家听到的，才是原声。”</p><p>建议环境属性 耳机 3、手机 2、地铁 1。</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/31-%E8%93%9D%E7%89%99%E5%8F%9B%E5%BE%92.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-34" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/34-%E8%82%A1%E5%85%89%E6%BB%A1%E9%9D%A2.png" aria-label="股光满面 · 打开原图"><img src="subway/versions/V1/34-%E8%82%A1%E5%85%89%E6%BB%A1%E9%9D%A2.png"  alt="股光满面 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/04.png，格位 1</div></div>
+<div class="body">
+<div class="number">地铁 / 34 <a class="permalink" href="#subway-34" aria-label="定位到股光满面">#</a></div>
+<h3>股光满面</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>SR（暂定）</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>列车驶进暗处，车窗上映出手机行情图的一片绿光，屏幕贴着防窥膜。</p></section><section class="setting"><h4>角色设定</h4><p>造型 白衬衫、松领带、黑眼圈的通勤族。身体用黑色细线勾勒，只有手机下沿到额头这一片是荧光绿。两片眼镜上各反着一截往下掉的绿线。马路系列的股民绿全身是绿色，这位只有打开行情时才会被照绿。</p><p>招牌动作 坐下先瞄一眼左右，确定防窥膜管用，才小心翼翼点开股票。列车钻进隧道，漆黑的车窗里亮起一张绿脸。越往下滑，脸越绿。</p><p>反转 他把屏幕扣在胸前，脸总算恢复正常。低头一看，白衬衫透出一大片绿光。</p><p>代表台词 “我都贴防窥膜了，你怎么知道我亏了？”</p><p>建议环境属性 手机 3、车窗 3、地铁 2、座位 1。</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/34-%E8%82%A1%E5%85%89%E6%BB%A1%E9%9D%A2.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-35" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/35-%E6%89%93%E5%8D%A1%E5%87%BA%E7%AA%8D.png" aria-label="打卡出窍 · 打开原图"><img src="subway/versions/V1/35-%E6%89%93%E5%8D%A1%E5%87%BA%E7%AA%8D.png"  alt="打卡出窍 · V1" loading="lazy"></a><div class="art-meta">正式 V1。拼图裁切，18-地铁系列会议鸽画风试稿/04.png，格位 2</div></div>
+<div class="body">
+<div class="number">地铁 / 35 <a class="permalink" href="#subway-35" aria-label="定位到打卡出窍">#</a></div>
+<h3>打卡出窍</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>SR（暂定）</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>车窗外是办公楼，座椅上歪着通勤包，工牌绳绕着亮起打卡页面的手机。可用演示页。</p></section><section class="setting"><h4>角色设定</h4><p>造型 一个抱着通勤包、睡得东倒西歪的打工人。胸前工牌里住着一个神采奕奕的迷你分身，衬衫熨得笔挺，头发梳得一丝不乱。两人靠一根能拉长的工牌绳连着。</p><p>招牌动作 地铁从公司楼底穿过，手机刚亮起“可打卡”，分身就从工牌里弹出来，替还在打瞌睡的本体按下“上班打卡”。叮！分身端端正正坐上工位，本体被列车带着继续往前，工牌绳越拉越长。</p><p>反转 同事问“你到公司了？帮我开下门。”他睁眼望了望线路图。</p><p>代表台词 “我早到了。你等我再坐两站。”</p><p>建议环境属性 工牌 3、手机 3、线路图 2、地铁 2。打卡范围只是剧情设定，出没匹配无需定位。</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/35-%E6%89%93%E5%8D%A1%E5%87%BA%E7%AA%8D.png">V1</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-37" data-series="地铁" data-state="v1" data-art="有画稿">
+<div class="visual"><a class="art "  href="subway/versions/V1/37-%E8%85%BE%E7%A9%BA%E8%80%97%E5%AD%90.png" aria-label="腾空耗子 · 打开原图"><img src="subway/versions/V1/37-%E8%85%BE%E7%A9%BA%E8%80%97%E5%AD%90.png"  alt="腾空耗子 · V1" loading="lazy"></a><div class="art-meta">正式 V1 · 彩绘第二稿，含乘客与背包。<div><a href="../style-drafts/20-%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97%E6%96%B0%E5%A2%9E%E8%A7%92%E8%89%B2/37-%E8%85%BE%E7%A9%BA%E8%80%97%E5%AD%90-%E5%88%9D%E7%A8%BF.png">彩绘初稿</a></div></div></div>
+<div class="body">
+<div class="number">地铁 / 37 <a class="permalink" href="#subway-37" aria-label="定位到腾空耗子">#</a></div>
+<h3>腾空耗子</h3><span class="tag v1">V1 已确认 · 最终版待审</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>V1</dd></div><div><dt>稀有度</dt><dd>R（暂定）</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>地铁门口两个大背包紧紧夹住一个小挂件，挂件双脚悬空，下方露出站台黄线。</p></section><section class="setting"><h4>角色设定</h4><p>彩绘第二稿已选入正式 V1。两侧乘客用小圆头和单线身体表现，背包只涂几笔颜色。查看初稿 · 在预览页查看</p><p>早高峰被挤得双脚离地，拼命往回跑，却第一个下了车。</p><p>造型 一只灰色小耗子，两只粉耳朵被挤得贴在脑门上。左右各挤来一个背包，夹住它圆滚滚的肚子。两条细线腿悬在半空，只有尾巴尖还碰着地。</p><p>招牌动作 车门一开，人群托着它往外走。它瞪圆眼睛，两只小脚在半空里拼命往车厢里倒着蹬。</p><p>反转 脚终于着地了。它低头一看，踩的是站台上的黄线。离公司还有六站。</p><p>代表台词 “我不下！我都往回跑了！”</p><p>建议环境属性 拥挤 3、地铁 3、背包 2。</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="subway/versions/V1/37-%E8%85%BE%E7%A9%BA%E8%80%97%E5%AD%90.png">V1</a></li><li>V1 含场景构图 · 彩绘第二稿</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>无环境全身本体</li><li>未收录剪影与派生资源</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-38" data-series="地铁" data-state="candidate" data-art="有画稿">
+<div class="visual"><a class="art "  href="../style-drafts/21-%E9%99%90%E5%AE%9A%E4%B8%8E%E7%BD%91%E7%BB%9C%E7%B3%BB%E5%88%97/%E6%AD%A3%E4%B9%89%E5%89%AA%E5%88%80%E6%89%8B-%E5%88%9D%E7%A8%BF.png" aria-label="正义剪刀手 · 打开原图"><img src="../style-drafts/21-%E9%99%90%E5%AE%9A%E4%B8%8E%E7%BD%91%E7%BB%9C%E7%B3%BB%E5%88%97/%E6%AD%A3%E4%B9%89%E5%89%AA%E5%88%80%E6%89%8B-%E5%88%9D%E7%A8%BF.png"  alt="正义剪刀手 · 候选初稿" loading="lazy"></a><div class="art-meta">由原网络 01 转入地铁，沿用候选彩绘初稿。</div></div>
+<div class="body">
+<div class="number">地铁 / 38 <a class="permalink" href="#subway-38" aria-label="定位到正义剪刀手">#</a></div>
+<h3>正义剪刀手</h3><span class="tag candidate">候选 · 待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>待收录</dd></div><div><dt>稿次</dt><dd>候选初稿</dd></div><div><dt>稀有度</dt><dd>SSR</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>车窗与门框形成狭窄取景框，手机剪辑时间线上只圈出很短的一段。可用空镜素材。</p></section><section class="setting"><h4>角色设定</h4><p>原网络 01，于 2026-12-19 随分类调整归入地铁。沿用彩绘初稿。</p><p>绿螳螂把手机横架在两条镰刀臂上，胸前挂着两截废胶片。它拍下整场车厢争执，剪掉所有前因，只留下被点名的乘客还嘴那一秒。</p><p>“前面那段太长了，从你还嘴开始吧。”</p><p>建议拍空车厢的门框或车窗。在文字设定里用车门边的取景框联想拍摄一角，具体匹配待验证。捕捉线索无需拍乘客、纠纷或屏幕内容。</p><p class="source"><a href="../../docs/%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/21-%E9%99%90%E5%AE%9A%E4%B8%8E%E7%BD%91%E7%BB%9C%E7%B3%BB%E5%88%97/%E6%AD%A3%E4%B9%89%E5%89%AA%E5%88%80%E6%89%8B-%E5%88%9D%E7%A8%BF.png">候选初稿</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>确认设定后选定本体定稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="home-01" data-series="居家" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art crop" style="aspect-ratio:1" href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/01-04.png" aria-label="外卖猴 · 打开原图"><img src="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/01-04.png" style="width:200%;left:0%;top:0%" alt="外卖猴 · 初稿" loading="lazy"></a><div class="art-meta">彩绘初稿合图 · 左上</div></div>
+<div class="body">
+<div class="number">居家 / 01 <a class="permalink" href="#home-01" aria-label="定位到外卖猴">#</a></div>
+<h3>外卖猴</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>初稿</dd></div><div><dt>稀有度</dt><dd>N</dd></div><div><dt>游戏配置</dt><dd>No.011 · waimai-hou</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>家门内侧摆着拖鞋，猫眼旁的门把手半开，门外放着外卖袋，像在等走廊安静下来。</p></section><section class="setting"><h4>角色设定</h4><p>穿睡衣的卷尾小猴，眼睛贴在猫眼上，尾巴已经拧住了门把手。明明选了“放门口”，却比骑手早到门口五分钟。走廊里一响起脚步声，它就松开尾巴。</p><p>“饭可以凉，面不能见。”</p><p class="source"><a href="../../docs/%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/01-04.png">初稿</a> · 合图</li><li><a href="../../game/public/doodle/waimai-hou.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/waimai-hou.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>成功场景图（按需）</li><li>新稿派生资源待定稿后复核</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="home-02" data-series="居家" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art crop" style="aspect-ratio:1" href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/01-04.png" aria-label="铁胆机车虾 · 打开原图"><img src="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/01-04.png" style="width:200%;left:-100%;top:0%" alt="铁胆机车虾 · 初稿" loading="lazy"></a><div class="art-meta">彩绘初稿合图 · 右上</div></div>
+<div class="body">
+<div class="number">居家 / 02 <a class="permalink" href="#home-02" aria-label="定位到铁胆机车虾">#</a></div>
+<h3>铁胆机车虾</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>初稿</dd></div><div><dt>稀有度</dt><dd>SR</dd></div><div><dt>游戏配置</dt><dd>No.012 · tiedan-jiche-xia</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>雨天送餐场景中，能看见配送员、外卖箱和停靠的电动车。可用经同意的背影，单拍餐盒不满足现行资格。</p></section><section class="setting"><h4>角色设定</h4><p>头盔上伸出两根虾须，背着外卖箱。一路顶风冒雨，到了门口却轻手轻脚。它会看门往哪边开，把汤放在门扇扫不到的地方。</p><p>同框彩蛋 机车虾发现外卖猴总在等电梯离开。它送完餐躲到拐角，两只虾钳轻轻一碰。叮！整条走廊同时伸出七只拿外卖的手。</p><p class="source"><a href="../../docs/%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/01-04.png">初稿</a> · 合图</li><li><a href="../../game/public/doodle/tiedan-jiche-xia.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/tiedan-jiche-xia.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>成功场景图（按需）</li><li>新稿派生资源待定稿后复核</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="home-03" data-series="居家" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art crop" style="aspect-ratio:1" href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/01-04.png" aria-label="沙发土豆猫 · 打开原图"><img src="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/01-04.png" style="width:200%;left:0%;top:-100%" alt="沙发土豆猫 · 初稿" loading="lazy"></a><div class="art-meta">彩绘初稿合图 · 左下</div></div>
+<div class="body">
+<div class="number">居家 / 03 <a class="permalink" href="#home-03" aria-label="定位到沙发土豆猫">#</a></div>
+<h3>沙发土豆猫</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>初稿</dd></div><div><dt>稀有度</dt><dd>N</dd></div><div><dt>游戏配置</dt><dd>No.013 · shafa-tudou-mao</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>沙发上摊着薯片和毯子，遥控器掉在离坐垫差一点就能够到的地毯上。</p></section><section class="setting"><h4>角色设定</h4><p>抱着薯片瘫成一张猫饼。遥控器掉到地上，尾巴尖离换台键还差一厘米。它试着伸了两次，随后躺着看完了整套健身操。</p><p>“今天跟练了四十分钟。眼睛跟的。”</p><p class="source"><a href="../../docs/%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/01-04.png">初稿</a> · 合图</li><li><a href="../../game/public/doodle/shafa-tudou-mao.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/shafa-tudou-mao.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>按本体规范核对独立全身稿</li><li>成功场景图（按需）</li><li>新稿派生资源待定稿后复核</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="home-04" data-series="居家" data-state="candidate" data-art="有画稿">
+<div class="visual"><a class="art crop" style="aspect-ratio:1" href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/01-04.png" aria-label="明天还穿椅 · 打开原图"><img src="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/01-04.png" style="width:200%;left:-100%;top:-100%" alt="明天还穿椅 · 初稿" loading="lazy"></a><div class="art-meta">彩绘初稿合图 · 右下</div></div>
+<div class="body">
+<div class="number">居家 / 04 <a class="permalink" href="#home-04" aria-label="定位到明天还穿椅">#</a></div>
+<h3>明天还穿椅</h3><span class="tag candidate">候选 · 待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>待收录</dd></div><div><dt>稿次</dt><dd>初稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>卧室里一把椅子堆满穿过的衣服，羽绒服下面还露着短袖，完全坐不了人。</p></section><section class="setting"><h4>角色设定</h4><p>一把长着四条细腿的小椅子，头上堆着小山一样的衣服，靠背缝里露出两只眼睛。洗了嫌早，放回衣柜又嫌脏的衣服，都归它管。最底下那件“明天还穿”的短袖，上面已经压了两件羽绒服。</p><p>“来这家三年了，还没坐过人。”</p><p class="source"><a href="../../docs/%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/01-04.png">初稿</a> · 合图</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>确认设定后选定本体定稿</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="home-08" data-series="居家" data-state="candidate" data-art="有画稿">
+<div class="visual"><a class="art crop" style="aspect-ratio:2017 / 2340" href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/08-10.png" aria-label="楼上踮脚象 · 打开原图"><img src="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/08-10.png" style="width:300%;left:0%;top:0%" alt="楼上踮脚象 · 初稿" loading="lazy"></a><div class="art-meta">彩绘初稿合图 · 左</div></div>
+<div class="body">
+<div class="number">居家 / 08 <a class="permalink" href="#home-08" aria-label="定位到楼上踮脚象">#</a></div>
+<h3>楼上踮脚象</h3><span class="tag candidate">候选 · 待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>待收录</dd></div><div><dt>稿次</dt><dd>初稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>天花板上的吊灯歪向一边，旁边水杯里有波纹，像楼上刚轻轻落了一脚。</p></section><section class="setting"><h4>角色设定</h4><p>一只圆滚滚的小象穿着粉色芭蕾鞋，拎起睡衣下摆，屏住呼吸，踮着一根脚趾去接水。它一落脚，楼下的吊灯就荡起了秋千。</p><p>“我都没穿拖鞋！”</p><p class="source"><a href="../../docs/%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/08-10.png">初稿</a> · 合图</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>确认设定后选定本体定稿</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="home-09" data-series="居家" data-state="candidate" data-art="有画稿">
+<div class="visual"><a class="art crop" style="aspect-ratio:2017 / 2340" href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/08-10.png" aria-label="关灯开唱蚊 · 打开原图"><img src="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/08-10.png" style="width:300%;left:-100%;top:0%" alt="关灯开唱蚊 · 初稿" loading="lazy"></a><div class="art-meta">彩绘初稿合图 · 中</div></div>
+<div class="body">
+<div class="number">居家 / 09 <a class="permalink" href="#home-09" aria-label="定位到关灯开唱蚊">#</a></div>
+<h3>关灯开唱蚊</h3><span class="tag candidate">候选 · 待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>待收录</dd></div><div><dt>稿次</dt><dd>初稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>昏暗卧室里床头灯刚亮，枕头边放着电蚊拍，白墙上停着一只小蚊子。</p></section><section class="setting"><h4>角色设定</h4><p>一只长腿小蚊子把长嘴当麦克风，翅膀背在身后。灯一关就趴到耳朵边唱，灯一开立刻贴墙装成一个小黑点。听见两只手啪地拍空，它又飞回来鞠了个躬。</p><p>“谢谢掌声，再来一首。”</p><p class="source"><a href="../../docs/%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/08-10.png">初稿</a> · 合图</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>确认设定后选定本体定稿</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="home-10" data-series="居家" data-state="candidate" data-art="有画稿">
+<div class="visual"><a class="art crop" style="aspect-ratio:2017 / 2340" href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/08-10.png" aria-label="再刷五分钟蚕 · 打开原图"><img src="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/08-10.png" style="width:300%;left:-200%;top:0%" alt="再刷五分钟蚕 · 初稿" loading="lazy"></a><div class="art-meta">彩绘初稿合图 · 右</div></div>
+<div class="body">
+<div class="number">居家 / 10 <a class="permalink" href="#home-10" aria-label="定位到再刷五分钟蚕">#</a></div>
+<h3>再刷五分钟蚕</h3><span class="tag candidate">候选 · 待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>待收录</dd></div><div><dt>稿次</dt><dd>初稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>被窝里还亮着竖屏手机，窗帘缝却已经透进清晨的阳光。</p></section><section class="setting"><h4>角色设定</h4><p>裹着花被子的小蚕只露出黑眼圈和一根刷手机的手指。窗帘拉绳缠在指头上，每往上划一次，窗帘也跟着升高一点。最后一划，太阳正好照在脸上。</p><p>“刚才那条是晚安，怎么下一条就早安了？”</p><p class="source"><a href="../../docs/%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97-%E8%A7%92%E8%89%B2%E8%AE%BE%E8%AE%A1%E8%8D%89%E6%A1%88.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/19-%E5%B1%85%E5%AE%B6%E7%B3%BB%E5%88%97%E5%BD%A9%E7%BB%98%E5%88%9D%E7%A8%BF/08-10.png">初稿</a> · 合图</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>确认设定后选定本体定稿</li><li>按本体规范核对独立全身稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="street-01" data-series="马路" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/duli-nvxing.jpg" aria-label="独立女性 · 打开原图"><img src="../../game/public/doodle/duli-nvxing.jpg"  alt="独立女性 · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">马路 / 01 <a class="permalink" href="#street-01" aria-label="定位到独立女性">#</a></div>
+<h3>独立女性</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>SR</dd></div><div><dt>游戏配置</dt><dd>No.014 · duli-nvxing</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>商场出口或街边橱窗前摆着一排装满东西的购物袋，袋边搭着一副墨镜。</p></section><section class="setting"><h4>角色设定</h4><p>戴墨镜、拎着购物袋、气场十足的猫（或其他动物）</p><p>“我自己就能搞定。”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/duli-nvxing.jpg">原稿</a></li><li><a href="../../game/public/doodle/duli-nvxing.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/duli-nvxing.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="street-02" data-series="马路" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/zhaopai-hr.jpg" aria-label="招牌 HR · 打开原图"><img src="../../game/public/doodle/zhaopai-hr.jpg"  alt="招牌 HR · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">马路 / 02 <a class="permalink" href="#street-02" aria-label="定位到招牌 HR">#</a></div>
+<h3>招牌 HR</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>R</dd></div><div><dt>游戏配置</dt><dd>No.015 · zhaopai-hr</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>街边招聘立牌和简历投递箱一起出现，摊位桌上放着空白登记表。</p></section><section class="setting"><h4>角色设定</h4><p>站在招聘招牌旁、拿着简历夹、笑容标准的狐狸</p><p>“我们这边薪资是有竞争力的。”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/zhaopai-hr.jpg">原稿</a></li><li><a href="../../game/public/doodle/zhaopai-hr.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/zhaopai-hr.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="street-03" data-series="马路" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/fangdai-long.jpg" aria-label="房贷龙 · 打开原图"><img src="../../game/public/doodle/fangdai-long.jpg"  alt="房贷龙 · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">马路 / 03 <a class="permalink" href="#street-03" aria-label="定位到房贷龙">#</a></div>
+<h3>房贷龙</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>SSR</dd></div><div><dt>游戏配置</dt><dd>No.016 · fangdai-long</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>密集住宅楼前的售楼处里，楼盘沙盘旁摊着按揭计算器和长长的还款计划样表。</p></section><section class="setting"><h4>角色设定</h4><p>背着一座小房子、气喘吁吁往前爬的龙</p><p>“三十年，稳稳的。”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/fangdai-long.jpg">原稿</a></li><li><a href="../../game/public/doodle/fangdai-long.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/fangdai-long.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="street-04" data-series="马路" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/gumin-lv.jpg" aria-label="股民绿 · 打开原图"><img src="../../game/public/doodle/gumin-lv.jpg"  alt="股民绿 · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">马路 / 04 <a class="permalink" href="#street-04" aria-label="定位到股民绿">#</a></div>
+<h3>股民绿</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>R</dd></div><div><dt>游戏配置</dt><dd>No.017 · gumin-lv</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>路边长椅或公交站旁，手机行情示意图满屏绿色，折线一路向下。</p></section><section class="setting"><h4>角色设定</h4><p>全身绿色、盯着手机 K 线、表情绝望的动物</p><p>“又绿了。”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/gumin-lv.jpg">原稿</a></li><li><a href="../../game/public/doodle/gumin-lv.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/gumin-lv.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="street-05" data-series="马路" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/gumin-hong.jpg" aria-label="股民红 · 打开原图"><img src="../../game/public/doodle/gumin-hong.jpg"  alt="股民红 · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">马路 / 05 <a class="permalink" href="#street-05" aria-label="定位到股民红">#</a></div>
+<h3>股民红</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>R</dd></div><div><dt>游戏配置</dt><dd>No.018 · gumin-hong</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>街边行情展示屏上红色数字成片，曲线向上，旁边还有庆祝用的小红旗。</p></section><section class="setting"><h4>角色设定</h4><p>全身红色、举着小红旗、兴奋跳跃的动物</p><p>“终于红了！”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/gumin-hong.jpg">原稿</a></li><li><a href="../../game/public/doodle/gumin-hong.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/gumin-hong.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="street-06" data-series="马路" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/mabao-nan.jpg" aria-label="妈宝男 · 打开原图"><img src="../../game/public/doodle/mabao-nan.jpg"  alt="妈宝男 · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">马路 / 06 <a class="permalink" href="#street-06" aria-label="定位到妈宝男">#</a></div>
+<h3>妈宝男</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>R</dd></div><div><dt>游戏配置</dt><dd>No.019 · mabao-nan</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>公交站的通勤袋里同时露出手织毛衣、保温饭盒和仔细包好的餐具。</p></section><section class="setting"><h4>角色设定</h4><p>背着妈妈织的毛衣、手里拿着妈妈做的便当的兔子</p><p>“妈说了，外面冷。”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/mabao-nan.jpg">原稿</a></li><li><a href="../../game/public/doodle/mabao-nan.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/mabao-nan.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="street-07" data-series="马路" data-state="draft" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/lukou-ge.jpg" aria-label="路口鸽 · 打开原图"><img src="../../game/public/doodle/lukou-ge.jpg"  alt="路口鸽 · 原稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">马路 / 07 <a class="permalink" href="#street-07" aria-label="定位到路口鸽">#</a></div>
+<h3>路口鸽</h3><span class="tag draft">有稿 · 定稿待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>保留</dd></div><div><dt>稿次</dt><dd>原稿</dd></div><div><dt>稀有度</dt><dd>N</dd></div><div><dt>游戏配置</dt><dd>No.020 · lukou-ge</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>斑马线前的行人信号灯快要倒数完，路口还有好几个方向可选。</p></section><section class="setting"><h4>角色设定</h4><p>在红绿灯前犹豫不决的鸽子</p><p>“走还是不走？”</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/lukou-ge.jpg">原稿</a></li><li><a href="../../game/public/doodle/lukou-ge.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/lukou-ge.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>本体定稿待确认</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="weekly-01" data-series="每周限定" data-state="candidate" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/shengdan-niuma.jpg" aria-label="圣诞牛马 · 打开原图"><img src="../../game/public/doodle/shengdan-niuma.jpg"  alt="圣诞牛马 · 限定示例" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">每周限定 / 01 <a class="permalink" href="#weekly-01" aria-label="定位到圣诞牛马">#</a></div>
+<h3>圣诞牛马</h3><span class="tag candidate">候选 · 待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>待收录</dd></div><div><dt>稿次</dt><dd>限定示例</dd></div><div><dt>稀有度</dt><dd>SR</dd></div><div><dt>游戏配置</dt><dd>No.021 · shengdan-niuma</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>限定 · 仅展示</small><p>办公室圣诞树旁的工位还亮着灯，工牌、圣诞帽和待办文件堆在一起。</p></section><section class="setting"><h4>角色设定</h4><p>办公室限定。戴圣诞帽的牛马，节日限定</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../../game/public/doodle/shengdan-niuma.jpg">限定示例</a></li><li><a href="../../game/public/doodle/shengdan-niuma.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/shengdan-niuma.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>确认设定后选定本体定稿</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="weekly-02" data-series="每周限定" data-state="candidate" data-art="有画稿">
+<div class="visual"><a class="art "  href="../style-drafts/21-%E9%99%90%E5%AE%9A%E4%B8%8E%E7%BD%91%E7%BB%9C%E7%B3%BB%E5%88%97/%E8%B7%A8%E5%B9%B4%E7%8B%BC-%E5%88%9D%E7%A8%BF.png" aria-label="跨年狼 · 打开原图"><img src="../style-drafts/21-%E9%99%90%E5%AE%9A%E4%B8%8E%E7%BD%91%E7%BB%9C%E7%B3%BB%E5%88%97/%E8%B7%A8%E5%B9%B4%E7%8B%BC-%E5%88%9D%E7%A8%BF.png"  alt="跨年狼 · 限定初稿" loading="lazy"></a><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">每周限定 / 02 <a class="permalink" href="#weekly-02" aria-label="定位到跨年狼">#</a></div>
+<h3>跨年狼</h3><span class="tag candidate">候选 · 待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>待收录</dd></div><div><dt>稿次</dt><dd>限定初稿</dd></div><div><dt>稀有度</dt><dd>SSR</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>车厢里同时出现派对帽、彩带和接近午夜的倒计时时钟。</p></section><section class="setting"><h4>角色设定</h4><p>地铁限定。跨年夜限定，戴着派对帽</p><p class="source"><a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/21-%E9%99%90%E5%AE%9A%E4%B8%8E%E7%BD%91%E7%BB%9C%E7%B3%BB%E5%88%97/%E8%B7%A8%E5%B9%B4%E7%8B%BC-%E5%88%9D%E7%A8%BF.png">限定初稿</a></li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>确认设定后选定本体定稿</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article></div></section><section class="book-section" id="group-2"><h2>待确认创意 <span>1 只</span></h2><div class="cards"><article class="card" id="subway-c-006" data-series="地铁" data-state="candidate" data-art="未出图">
+<div class="visual"><div class="empty-art">暂无画稿</div><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">地铁 / C-006 <a class="permalink" href="#subway-c-006" aria-label="定位到出口套娃">#</a></div>
+<h3>出口套娃</h3><span class="tag candidate">候选 · 待确认</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>待收录</dd></div><div><dt>稿次</dt><dd>文字提案 · 无画稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>未接入 · 场景提案</small><p>地铁出口有连续几道拱门和导向箭头，站口对面的店铺隔着一条宽马路。</p></section><section class="setting"><h4>角色设定</h4><p>现实中的原型或生活瞬间：明明跟着出口字母走，出站才发现目的地隔着一条大马路。</p><p>一句话笑点或反转：钻过一道门就把自己剥小一圈，终于见到日光，发现想去的店在马路对面。</p><p>外形与一两个标志性道具：三层套娃外壳都像拱形通道，最小一层露出一张快笑不动的脸，手里还捏着一张折皱的路线图。</p><p>招牌动作：连钻三道拱门，每过一道就在门前脱下一层壳。看见对岸的目的地，只好倒着退回去，一层层把壳穿好。</p><p>图外台词：“到了，隔着条马路。”</p><p>可拍摄的环境或物件：地铁站地面出口的指路箭头、站口楼梯或人行通道导向牌。</p><p class="source"><a href="../../docs/%E5%8F%91%E5%B8%83%E5%87%86%E5%A4%87/07-%E5%AE%9D%E8%B4%9D%E5%88%9B%E6%84%8F%E5%80%99%E9%80%89%E6%B1%A0.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>确认设定后选定本体定稿</li><li>独立全身本体</li><li>未收录剪影与派生资源</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article></div></section><section class="book-section" id="group-3"><h2>旧游戏角色 <span>2 只</span></h2><div class="cards"><article class="card" id="subway-no-002" data-series="地铁" data-state="old" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/diaohuan-hou.jpg" aria-label="吊环猴 · 打开原图"><img src="../../game/public/doodle/diaohuan-hou.jpg"  alt="吊环猴 · 旧游戏彩色原画 · 第 15 组画风" loading="lazy"></a><div class="art-meta">仅见于当前游戏配置，是否纳入地铁设计名单待确认。</div></div>
+<div class="body">
+<div class="number">地铁 / No.002 <a class="permalink" href="#subway-no-002" aria-label="定位到吊环猴">#</a></div>
+<h3>吊环猴</h3><span class="tag old">旧游戏角色 · 设计入库待定</span>
+<dl><div><dt>定稿</dt><dd>定稿未登记</dd></div><div><dt>去留</dt><dd>待收录</dd></div><div><dt>稿次</dt><dd>旧游戏彩色原画 · 第 15 组画风</dd></div><div><dt>稀有度</dt><dd>N</dd></div><div><dt>游戏配置</dt><dd>No.002 · diaohuan-hou</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>公共交通里，吊环下方有一部竖着刷视频的手机，能看出单手浏览的姿势。</p></section><section class="setting"><h4>角色设定</h4><p>单手抓吊环、另一只手刷手机的猴子。</p><p>“站着也能刷完一条视频。”</p><p class="source"><a href="../../minigame/src/data/creatures.js">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 旧游戏设定留档</li><li><a href="../../game/public/doodle/diaohuan-hou.jpg">旧游戏彩色原画 · 第 15 组画风</a></li><li><a href="../../game/public/doodle/diaohuan-hou.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/diaohuan-hou.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>是否纳入现行角色设定及补做物料待确认。</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article><article class="card" id="subway-no-003" data-series="地铁" data-state="old" data-art="有画稿">
+<div class="visual"><a class="art "  href="../../game/public/doodle/rangzuo-ciwei.jpg" aria-label="让座刺猬 · 打开原图"><img src="../../game/public/doodle/rangzuo-ciwei.jpg"  alt="让座刺猬 · 旧游戏彩色原画 · 第 15 组画风" loading="lazy"></a><div class="art-meta">仅见于当前游戏配置，是否纳入地铁设计名单待确认。</div></div>
+<div class="body">
+<div class="number">地铁 / No.003 <a class="permalink" href="#subway-no-003" aria-label="定位到让座刺猬">#</a></div>
+<h3>让座刺猬</h3><span class="tag old">旧游戏角色 · 设计入库待定</span>
+<dl><div><dt>定稿</dt><dd>定稿未登记</dd></div><div><dt>去留</dt><dd>待收录</dd></div><div><dt>稿次</dt><dd>旧游戏彩色原画 · 第 15 组画风</dd></div><div><dt>稀有度</dt><dd>R</dd></div><div><dt>游戏配置</dt><dd>No.003 · rangzuo-ciwei</dd></div></dl>
+<section class="habitat"><h4>更容易遇见的画面</h4><small>普通扫描</small><p>坐满的车厢中恰好空出一个优先座，旁边的背包刚被挪到脚边。</p></section><section class="setting"><h4>角色设定</h4><p>背着尖刺、主动让出座位的刺猬。</p><p>“坐我这儿吧，我不扎人。”</p><p class="source"><a href="../../minigame/src/data/creatures.js">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 旧游戏设定留档</li><li><a href="../../game/public/doodle/rangzuo-ciwei.jpg">旧游戏彩色原画 · 第 15 组画风</a></li><li><a href="../../game/public/doodle/rangzuo-ciwei.jpg">游戏现用原画</a> · <a href="../../game/public/doodle/locked/rangzuo-ciwei.png">未收录剪影</a></li><li>现用原画复用于图鉴、合影与分享</li></ul></section><section><h4>未完成 / 待确认</h4><ul><li>是否纳入现行角色设定及补做物料待确认。</li><li>成功场景图（按需）</li><li>专属出场动作（入选首发后制作）</li><li>捕捉结果动画（按需）</li></ul></section></div>
+</div></article></div></section><section class="book-section" id="group-4"><h2>已淘汰存档 <span>5 只</span></h2><div class="cards"><article class="card" id="home-c-001" data-series="居家" data-state="out" data-art="未出图">
+<div class="visual"><div class="empty-art">暂无画稿</div><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">居家 / C-001 <a class="permalink" href="#home-c-001" aria-label="定位到葱花味冰淇淋">#</a></div>
+<h3>葱花味冰淇淋</h3><span class="tag out">已淘汰 · 停止制作</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>已淘汰</dd></div><div><dt>稿次</dt><dd>文字提案 · 无画稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>已淘汰 · 仅存档</small><p>冷冻抽屉里的冰淇淋盒已经打开，勺子挖出来的却是一团切碎的葱花。</p></section><section class="setting"><h4>角色设定</h4><p>现实中的原型或生活瞬间：从自家冷冻室翻出一大盒冰淇淋，勺子都拿好了，才想起家里有留盒子冻菜的习惯。</p><p>一句话笑点或反转：以为挖了一大勺抹茶冰淇淋，一抖才知道是冻葱花。</p><p>外形与一两个标志性道具：粉盖冰淇淋盒长着两只小短脚，额前卷着一绺奶油尖，嘴还张得老大，眼睛已经瞪成了两个葱圈。</p><p>招牌动作：掀起自己的盒盖，挖出圆滚滚的一大勺，刚凑到嘴边，绿球就散成一串葱花圈，最后一圈挂在门牙上。</p><p>图外台词：“妈，那盒巧克力的……是肉馅吧？”</p><p>可拍摄的环境或物件：冰箱冷冻抽屉、带盖食品盒或厨房台面上的冰淇淋勺。无需打开盒子辨认食材。</p><p class="source"><a href="../../docs/%E5%8F%91%E5%B8%83%E5%87%86%E5%A4%87/07-%E5%AE%9D%E8%B4%9D%E5%88%9B%E6%84%8F%E5%80%99%E9%80%89%E6%B1%A0.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li></ul></section><section><h4>未完成 / 停止制作</h4><ul><li>淘汰后停止制作。仅保留文字设定，未出图。</li></ul></section></div>
+</div></article><article class="card" id="street-c-002" data-series="马路" data-state="out" data-art="未出图">
+<div class="visual"><div class="empty-art">暂无画稿</div><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">马路 / C-002 <a class="permalink" href="#street-c-002" aria-label="定位到走反了先接个电话鹅">#</a></div>
+<h3>走反了先接个电话鹅</h3><span class="tag out">已淘汰 · 停止制作</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>已淘汰</dd></div><div><dt>稿次</dt><dd>文字提案 · 无画稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>已淘汰 · 仅存档</small><p>公交站旁的岔路口有相反的方向箭头，长椅边露出一部还装在包里的手机。</p></section><section class="setting"><h4>角色设定</h4><p>现实中的原型或生活瞬间：刚大步走过一排等车的人就发现方向反了，觉得当场折返有点丢脸。</p><p>一句话笑点或反转：为了让路人相信是对方临时改了地点，它接起了一通电话，手机还在裤兜里。</p><p>外形与一两个标志性道具：细长脖子撑着一张故作镇定的长脸，圆鹅肚套着蓝短裤，裤兜里露出半截亮黄手机。</p><p>招牌动作：空翅膀往耳边一贴，脖子先扭回去，脚蹼再碎步跟上。转到一半，兜里的手机震得跳了出来。</p><p>图外台词：“啊？你又换回刚才那个门了？”</p><p>可拍摄的环境或物件：站在人行道上拍公交站的空长椅、步行道岔口或地面方向箭头，避开行人和车牌。</p><p class="source"><a href="../../docs/%E5%8F%91%E5%B8%83%E5%87%86%E5%A4%87/07-%E5%AE%9D%E8%B4%9D%E5%88%9B%E6%84%8F%E5%80%99%E9%80%89%E6%B1%A0.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li></ul></section><section><h4>未完成 / 停止制作</h4><ul><li>淘汰后停止制作。仅保留文字设定，未出图。</li></ul></section></div>
+</div></article><article class="card" id="subway-c-003" data-series="地铁" data-state="out" data-art="未出图">
+<div class="visual"><div class="empty-art">暂无画稿</div><div class="art-meta"></div></div>
+<div class="body">
+<div class="number">地铁 / C-003 <a class="permalink" href="#subway-c-003" aria-label="定位到收藏就算会了松鼠">#</a></div>
+<h3>收藏就算会了松鼠</h3><span class="tag out">已淘汰 · 停止制作</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>已淘汰</dd></div><div><dt>稿次</dt><dd>文字提案 · 无画稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>已淘汰 · 仅存档</small><p>手机显示密密麻麻的菜谱收藏缩略图，机身正好压住一桶泡面的盖子。</p></section><section class="setting"><h4>角色设定</h4><p>现实中的原型或生活瞬间：在下班的地铁上刷到一道菜就点一下收藏，回家真饿了还是撕开一桶泡面。</p><p>一句话笑点或反转：攒了一手机的菜谱，今晚终于用上了，正好压住泡面盖。</p><p>外形与一两个标志性道具：小松鼠顶着歪厨师帽，脸颊鼓成两个小饭团，尾巴翘成勺形，怀里抱着一部厚得像砖的手机。</p><p>招牌动作：每点一颗收藏星，手机就厚一层。泡面盖刚翘起，它双爪把手机往上一扣，掸掸手，等开饭。</p><p>图外台词：“三百道硬菜，才压得住这个盖。”</p><p>可拍摄的环境或物件：首选地铁空座旁的车窗或车厢扶手。家里的泡面桶可作补充物件。无需拍第二部手机或屏幕。</p><p class="source"><a href="../../docs/%E5%8F%91%E5%B8%83%E5%87%86%E5%A4%87/07-%E5%AE%9D%E8%B4%9D%E5%88%9B%E6%84%8F%E5%80%99%E9%80%89%E6%B1%A0.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li></ul></section><section><h4>未完成 / 停止制作</h4><ul><li>淘汰后停止制作。仅保留文字设定，未出图。</li></ul></section></div>
+</div></article><article class="card" id="subway-c-004" data-series="地铁" data-state="out" data-art="有存档">
+<div class="visual"><div class="empty-art">原稿文件已归档<br>当前格式无法预览</div><div class="art-meta">用户决定放弃，历次画稿留档。<div><a href="../style-drafts/20-%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97%E6%96%B0%E5%A2%9E%E8%A7%92%E8%89%B2/C-004-%E5%80%9F%E8%82%A9%E4%B8%8D%E5%80%92%E7%BF%81-%E7%AC%AC%E4%BA%8C%E7%A8%BF.png">场景第二稿（退回）</a></div></div></div>
+<div class="body">
+<div class="number">地铁 / C-004 <a class="permalink" href="#subway-c-004" aria-label="定位到借肩不倒翁">#</a></div>
+<h3>借肩不倒翁</h3><span class="tag out">已淘汰 · 停止制作</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>已淘汰</dd></div><div><dt>稿次</dt><dd>本体第一稿 · 场景第二稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>已淘汰 · 仅存档</small><p>车厢连排座位上，歪倒的旅行枕和小书包一起靠在邻座隔板上。</p></section><section class="setting"><h4>角色设定</h4><p>现实中的原型或生活瞬间：坐在地铁上打盹，脑袋总往邻座肩膀上栽。被那人轻轻一躲，立刻假装自己一直醒着。</p><p>一句话笑点或反转：脑袋在邻座肩上停得稳稳的。肩膀一撤，整个身体还摇了三圈才坐正。</p><p>外形与一两个标志性道具：大头圆底的小不倒翁，头发压扁了一边，怀里抱着小书包。嘴角挂一丝口水，眼睛闭得很用力。</p><p>招牌动作：脑袋一点、一歪、轻轻搁住。肩膀抽走后身体连晃三下，最后装作伸懒腰，顺手把书包抱得更紧。</p><p>图外台词：“我没睡，我在活动颈椎。”</p><p>可拍摄的环境或物件：地铁空座、连排座椅或座椅隔板。</p><p class="source"><a href="../../docs/%E5%8F%91%E5%B8%83%E5%87%86%E5%A4%87/07-%E5%AE%9D%E8%B4%9D%E5%88%9B%E6%84%8F%E5%80%99%E9%80%89%E6%B1%A0.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/20-%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97%E6%96%B0%E5%A2%9E%E8%A7%92%E8%89%B2/C-004-%E5%80%9F%E8%82%A9%E4%B8%8D%E5%80%92%E7%BF%81-%E6%9C%AC%E4%BD%93%E7%AC%AC%E4%B8%80%E7%A8%BF.png">本体第一稿（存档）</a></li></ul></section><section><h4>未完成 / 停止制作</h4><ul><li>淘汰后停止制作。本体、场景均未通过。</li><li>剪影、派生资源、专属出场及捕捉动画未制作。</li></ul></section></div>
+</div></article><article class="card" id="subway-c-005" data-series="地铁" data-state="out" data-art="有存档">
+<div class="visual"><div class="empty-art">原稿文件已归档<br>当前格式无法预览</div><div class="art-meta">用户决定放弃，历次画稿留档。<div><a href="../style-drafts/20-%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97%E6%96%B0%E5%A2%9E%E8%A7%92%E8%89%B2/C-005-%E7%A9%BA%E8%B0%83%E5%86%BB%E9%B1%BC-%E7%AC%AC%E4%BA%8C%E7%A8%BF.png">场景第二稿（退回）</a></div></div></div>
+<div class="body">
+<div class="number">地铁 / C-005 <a class="permalink" href="#subway-c-005" aria-label="定位到空调冻鱼">#</a></div>
+<h3>空调冻鱼</h3><span class="tag out">已淘汰 · 停止制作</span>
+<dl><div><dt>定稿</dt><dd>未定稿</dd></div><div><dt>去留</dt><dd>已淘汰</dd></div><div><dt>稿次</dt><dd>本体第一稿 · 场景第二稿</dd></div><div><dt>稀有度</dt><dd>待定</dd></div><div><dt>游戏配置</dt><dd>未配置</dd></div></dl>
+<section class="habitat"><h4>设定参考画面</h4><small>已淘汰 · 仅存档</small><p>空调出风口正对一整排空座，薄纸巾被吹得横着飘起来。</p></section><section class="setting"><h4>角色设定</h4><p>现实中的原型或生活瞬间：看到正对空调的一整排空座，以为今天运气特别好。</p><p>一句话笑点或反转：坐下才发现空座自带代价，刚抖开一张纸巾，就被冷风吹成了围巾。</p><p>外形与一两个标志性道具：一条扁扁的小鱼，尾巴冻成歪三角，鱼鳍捏着一张薄纸巾，嘴抿成一条线。</p><p>招牌动作：刚拍两下空座夸自己会挑位置，冷风就把纸巾吹得绕脖子一圈。它捏着纸巾缩成一团，还舍不得起身。</p><p>图外台词：“这排空着是有原因的。”</p><p>可拍摄的环境或物件：对着车厢空座上方的出风口拍摄。试拍也可先用空调出风口做物件样例。</p><p class="source"><a href="../../docs/%E5%8F%91%E5%B8%83%E5%87%86%E5%A4%87/07-%E5%AE%9D%E8%B4%9D%E5%88%9B%E6%84%8F%E5%80%99%E9%80%89%E6%B1%A0.md">查看设定来源</a></p></section>
+<div class="materials"><section><h4>已完成 / 已有</h4><ul><li>文字设定 · 已登记</li><li><a href="../style-drafts/20-%E5%9C%B0%E9%93%81%E7%B3%BB%E5%88%97%E6%96%B0%E5%A2%9E%E8%A7%92%E8%89%B2/C-005-%E7%A9%BA%E8%B0%83%E5%86%BB%E9%B1%BC-%E6%9C%AC%E4%BD%93%E7%AC%AC%E4%B8%80%E7%A8%BF.png">本体第一稿（存档）</a></li></ul></section><section><h4>未完成 / 停止制作</h4><ul><li>淘汰后停止制作。本体、场景均未通过。</li><li>剪影、派生资源、专属出场及捕捉动画未制作。</li></ul></section></div>
+</div></article></div></section>
+</main><footer>审稿依据　<a href="../../docs/02-%E5%86%85%E5%AE%B9%E8%AE%BE%E5%AE%9A%E8%A1%A8.md">内容设定表</a> · <a href="subway/versions/V1/README.md">地铁 V1 确认记录</a> · <a href="../../docs/%E5%8F%91%E5%B8%83%E5%87%86%E5%A4%87/06-%E8%A7%92%E8%89%B2%E6%89%A7%E8%A1%8C%E6%B8%85%E5%8D%95.md">执行清单</a> · <a href="../../docs/%E5%8F%91%E5%B8%83%E5%87%86%E5%A4%87/07-%E5%AE%9D%E8%B4%9D%E5%88%9B%E6%84%8F%E5%80%99%E9%80%89%E6%B1%A0.md">创意候选池</a> · <a href="../../docs/%E5%8F%91%E5%B8%83%E5%87%86%E5%A4%87/08-%E5%8D%95%E5%8F%AA%E5%AE%9D%E8%B4%9D%E7%89%A9%E6%96%99%E6%B8%85%E5%8D%95.md">单只物料清单</a></footer>
+<script>
+const form = document.querySelector('.filters');
+const query = document.querySelector('#query');
+const filters = ['series', 'state', 'art'].map(id => document.getElementById(id));
+const sections = [...document.querySelectorAll('.book-section')].map(section => ({
+  section,
+  cards: [...section.querySelectorAll('.card')].map(card => ({
+    card,
+    searchable: card.textContent.toLowerCase()
+  }))
+}));
+function refresh() {
+  const terms = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  let total = 0;
+  for (const { section, cards } of sections) {
+    let count = 0;
+    for (const { card, searchable } of cards) {
+      const matches = filters.every(filter => !filter.value || card.dataset[filter.id] === filter.value)
+        && terms.every(term => searchable.includes(term));
+      card.hidden = !matches;
+      count += Number(matches);
+    }
+    section.hidden = count === 0;
+    section.querySelector('h2 span').textContent = count + ' 只';
+    total += count;
+  }
+  document.querySelector('#result').textContent = total ? '显示 ' + total + ' / 59 只' : '没有符合条件的角色';
+}
+form.addEventListener('submit', event => event.preventDefault());
+form.addEventListener('input', refresh);
+form.addEventListener('change', refresh);
+form.addEventListener('reset', () => setTimeout(refresh, 0));
+</script></body></html>

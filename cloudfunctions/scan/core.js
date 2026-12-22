@@ -17,6 +17,7 @@
  */
 "use strict";
 
+var selection = require("./selection");
 var anchors = require("./anchors");
 var LEGACY_SCENES = ["subway", "office", "home", "street", "unknown"];
 var OBJECTS = ["delivery_rider", "delivery_bag", "delivery_box"];
@@ -93,7 +94,7 @@ function detectMime(buf) {
 }
 
 /** 校验模型输出：environment + tags；兼容旧 scene 字段 */
-function parseModelOutput(text, anchorsEnabled) {
+function parseModelOutput(text, anchorsEnabled, selectRole) {
   if (typeof text !== "string") return null;
   var raw = text.trim();
   var fence = String.fromCharCode(96).repeat(3);
@@ -148,15 +149,18 @@ function parseModelOutput(text, anchorsEnabled) {
 
   // 无法判断：统一文案
   var low = environment.toLowerCase();
-  if (low === "unknown" || environment === "无法判断") {
+  if (low === "unknown" || environment === "未知" || environment === "无法判断") {
     environment = "无法判断";
   }
 
   var result = { environment: environment, tags: tags, objects: objects, confidence: confidence };
+  if (selectRole && !selection.applySelection(result, obj)) return null;
   return anchorsEnabled ? anchors.withAnchors(result, obj.anchors) : result;
 }
 
 function buildPayload(cfg, imageBuf, mime) {
+  // 旧客户端省略 recentIds 时沿用环境识别协议。新客户端首次扫描传空数组。
+  var prompt = cfg.recentIds === undefined ? PROMPT : selection.selectionPrompt(cfg.recentIds);
   var payload = {
     model: cfg.model,
     messages: [
@@ -164,11 +168,11 @@ function buildPayload(cfg, imageBuf, mime) {
         role: "user",
         content: [
           { type: "image_url", image_url: { url: "data:" + mime + ";base64," + imageBuf.toString("base64") } },
-          { type: "text", text: cfg.anchorsEnabled ? anchors.anchorPrompt(PROMPT) : PROMPT },
+          { type: "text", text: cfg.anchorsEnabled ? anchors.anchorPrompt(prompt) : prompt },
         ],
       },
     ],
-    temperature: 0.1,
+    temperature: cfg.recentIds === undefined ? 0.1 : 0.7,
   };
   if (cfg.provider === "zhipu") payload.thinking = { type: "disabled" };
   else payload.enable_thinking = false;
@@ -253,7 +257,7 @@ async function callModel(imageBuf, mime, cfg, fetchImpl) {
     var c = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
     content = typeof c === "string" ? c : Array.isArray(c) ? c.map(function (p) { return (p && p.text) || ""; }).join("") : "";
   } catch (e) {}
-  var parsed = parseModelOutput(content, cfg.anchorsEnabled);
+  var parsed = parseModelOutput(content, cfg.anchorsEnabled, cfg.recentIds !== undefined);
   if (!parsed) {
     return { status: 502, body: { error: "bad_model_output", message: "模型输出不符合约定格式", elapsedMs: elapsedMs } };
   }
@@ -275,6 +279,7 @@ async function recognizeImage(imageInput, options) {
     return { status: 400, body: { error: "bad_image", message: "请上传 JPEG / PNG / WebP 图片" } };
   }
   var cfg = resolveModelConfig(options.env || {});
+  cfg.recentIds = options.recentIds;
   var result = await callModel(image, mime, cfg, options.fetch);
   image = null;
   return result;
