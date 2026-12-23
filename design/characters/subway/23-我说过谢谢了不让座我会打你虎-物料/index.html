@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>地铁 23 · 我说过谢谢了不让座我会打你虎 · 捕捉动画</title>
+<style>
+* {box-sizing:border-box}
+body {margin:auto;max-width:1360px;padding:24px 3vw 50px;background:#f6f5ef;color:#203732;font:15px/1.65 system-ui}
+nav,header,.row,.steps,footer {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav,.row,footer {justify-content:space-between}
+a {color:#126152;text-underline-offset:4px}
+header {margin:24px 0;gap:18px;flex-wrap:nowrap}
+header img {width:clamp(62px,8vw,104px);display:block;border-radius:18px}
+h1,h2,p {margin:0}
+h1 {font-size:clamp(21px,3vw,32px);line-height:1.4}
+h2 {font-size:20px}
+small,output {color:#4c716a;font-size:14px;font-variant-numeric:tabular-nums}
+main {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(460px,100%),1fr));gap:18px}
+article {background:white;padding:16px;border-radius:18px;border:1px solid #dce3db;min-width:0}
+video {display:block;width:100%;aspect-ratio:8/5;cursor:pointer;margin:12px 0;border-radius:10px}
+button {border:0;cursor:pointer;font:inherit;background:#eaf2ee;color:#145844;padding:6px 11px;border-radius:8px}
+button:hover {filter:brightness(.94)}
+.play {background:#165e53;color:#fff}
+input {width:100%;accent-color:#165e53;margin:6px 0 12px}
+.steps {gap:6px}
+.steps button {font-size:13px;background:#faf3dc;color:#644b18}
+article p {margin:12px 0}
+footer {margin-top:16px;padding-top:12px;border-top:1px solid #e8ece8;font-size:14px}
+@media (max-width:520px) {
+  article {padding:12px}
+  button {padding:6px 9px}
+  .row {gap:6px}
+  header {gap:10px}
+}
+</style>
+</head>
+<body>
+<nav><a href="../../角色审稿册.html#subway-23">← 角色审稿册</a><a href="../23-tiger.png">查看圆脚掌定稿原图 ↗</a></nav>
+<header>
+<img src="../23-tiger.png" alt="白眉幼虎">
+<div><small>地铁 23　·　捕捉动画第一稿　·　待审</small>
+<h1>我说过谢谢了不让座我会打你虎</h1></div>
+</header>
+<main>
+<article>
+<div class="row"><h2>捕捉成功 · 升龙拳收场</h2><small>9 秒</small></div>
+<video controls playsinline preload="none" src="捕捉成功动画.mp4" poster="捕捉成功动画-静帧.png" aria-label="升龙拳收场"></video>
+<p>老头先给了一拳。卷发拳手退了两步，冲上来还手。两人越打越快，拳手突然压低身子，一记升龙拳把老头送上半空。落地后，老头眼前只剩一圈星星。</p>
+<footer><a href="捕捉成功动画.mp4">有声 MP4 ↗</a><a href="捕捉成功动画-静帧.png">腾空静帧 ↗</a></footer>
+</article>
+<article>
+<div class="row"><h2>捕捉失败 · 全车都是我的</h2><small>14 秒</small></div>
+<video controls playsinline preload="none" src="捕捉失败动画.mp4" poster="捕捉失败动画-静帧.png" aria-label="全车都是我的"></video>
+<p>老头打飞一个年轻人，坐下。才坐稳，又站起来抢下一个。整排座椅都盖上了他的爪印。到站铃一响，两只圆脚掌在原地倒腾半天，嗖地蹿出车门。</p>
+<footer><a href="捕捉失败动画.mp4">有声 MP4 ↗</a><a href="捕捉失败动画-静帧.png">占满全排静帧 ↗</a></footer>
+</article>
+</main>
+<script src="对打.js"></script>
+<script>
+const videos = [...document.querySelectorAll('video')]
+videos.forEach((video, index) => {
+  const clip = bouts[index]
+  const controls = document.createElement('div')
+  controls.innerHTML = '<div class="row"><button class="play">播放</button><button>重播</button><button>上一帧</button><button>下一帧</button><button>静音</button><output></output></div>' +
+    '<input type="range" min="0" max="'+(clip.frames-1)+'" aria-label="'+clip.name+'逐帧"><div class="steps"></div>'
+  video.after(controls)
+  const [play,restart,prev,next,mute] = controls.querySelectorAll('button')
+  const slider = controls.querySelector('input')
+  const counter = controls.querySelector('output')
+  const steps = controls.querySelector('.steps')
+  video.controls = false
+  // 本地静态服务器可能不支持 Range。整段载入后再定位，确保能跳到指定帧。
+  async function prepare() {
+    if (location.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+      const inputs = controls.querySelectorAll('input,button')
+      inputs.forEach(el => el.disabled = true)
+      play.textContent = '载入中…'
+      try {
+        const response = await fetch(video.src)
+        if (response.ok) video.src = URL.createObjectURL(await response.blob())
+      } catch {
+        // 请求失败时保留原视频地址，仍可从下方入口打开 MP4。
+      } finally {
+        inputs.forEach(el => el.disabled = false)
+        play.textContent = '播放'
+      }
+    }
+    video.preload = 'metadata'
+    video.load()
+    video.onclick = () => play.click()
+  }
+  function show(frame) {
+    slider.value = frame
+    counter.value = (Number(slider.value)+1)+' / '+clip.frames
+  }
+  function seek(frame) {
+    video.pause()
+    show(frame)
+    video.currentTime = (Number(slider.value)+.15)/24
+  }
+  show(clip.poster)
+  video.onplay = () => {
+    for(const other of videos) if(other!==video) other.pause()
+    play.textContent = '暂停'
+  }
+  video.onpause = () => { play.textContent = '播放' }
+  video.onended = () => show(clip.frames-1)
+  video.ontimeupdate = () => {
+    if(!video.paused) show(Math.floor(video.currentTime*24))
+  }
+  if(video.requestVideoFrameCallback) {
+    function display(_,info) {
+      if(!video.paused) show(Math.round(info.mediaTime*24))
+      video.requestVideoFrameCallback(display)
+    }
+    video.requestVideoFrameCallback(display)
+  }
+  play.onclick = () => video.paused ? video.play() : video.pause()
+  restart.onclick = () => {seek(0);video.play()}
+  prev.onclick = () => seek(Number(slider.value)-1)
+  next.onclick = () => seek(Number(slider.value)+1)
+  slider.oninput = () => seek(Number(slider.value))
+  mute.onclick = () => {
+    video.muted = !video.muted
+    mute.textContent = video.muted ? '开启声音' : '静音'
+  }
+  for(const [label,frame] of Object.entries(clip.cues)) {
+    const button = document.createElement('button')
+    button.textContent = label
+    button.onclick = () => seek(frame)
+    steps.append(button)
+  }
+  prepare()
+})
+</script>
+</body></html>
