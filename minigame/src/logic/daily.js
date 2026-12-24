@@ -49,7 +49,10 @@ function getIntlFormatter() {
 function shanghaiDate(nowMs) {
   var d = new Date(nowMs === undefined ? Date.now() : nowMs);
   var f = getIntlFormatter();
-  if (f) return f.format(d);
+  if (f) {
+    var formatted = f.format(d);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(formatted)) return formatted;
+  }
   var bj = new Date(d.getTime() + 8 * 3600 * 1000);
   return bj.getUTCFullYear() + "-" + pad2(bj.getUTCMonth() + 1) + "-" + pad2(bj.getUTCDate());
 }
@@ -189,14 +192,45 @@ function createDaily(options) {
     return fresh;
   }
 
-  function remainingScans(s) {
+  // 好友奖励按云端的北京日期缓存，跨日后即使离线也不再计入余额。
+  var balanceDate = "";
+  var balance = 0;
+  var balanceVersion = 0;
+
+  function regularScans(s) {
     if (s === undefined) s = loadDaily();
     return Math.max(0, freeScans + s.adGranted - s.scansUsed);
   }
 
-  function consumeScan() {
+  function today() {
+    return shanghaiDate(now());
+  }
+
+  function friendBalance() {
+    return balance && balanceDate === today() ? balance : 0;
+  }
+
+  function remainingScans(s) {
+    return regularScans(s) + friendBalance();
+  }
+
+  function setFriendBalance(value, date) {
+    if (!Number.isSafeInteger(value) || value < 0) return;
+    balanceDate = date || today();
+    balance = value;
+    balanceVersion++;
+  }
+
+  function consumeScan(friendSpent, date, balanceAfter) {
+    if (date && date !== today()) return false;
+    if (friendSpent === true) {
+      // 多设备以云端扣次后的余额为准。回包丢失时先在本机减一次，稍后核对。
+      setFriendBalance(Number.isSafeInteger(balanceAfter) && balanceAfter >= 0
+        ? balanceAfter : Math.max(0, friendBalance() - 1), date);
+      return true;
+    }
     var s = loadDaily();
-    if (remainingScans(s) <= 0) return false;
+    if (regularScans(s) <= 0) return false;
     s.scansUsed += 1;
     saveDaily(s);
     return true;
@@ -233,6 +267,11 @@ function createDaily(options) {
     remainingScans: remainingScans,
     consumeScan: consumeScan,
     grantAdScan: grantAdScan,
+    regularScans: regularScans,
+    today: today,
+    friendBalance: friendBalance,
+    balanceVersion: function () { return balanceVersion; },
+    setFriendBalance: setFriendBalance,
     canRetry: canRetry,
     consumeRetry: consumeRetry,
   };

@@ -27,9 +27,8 @@ function handleRecognizeOutcome(daily, outcome, options) {
       return { next: "unknown", clearPhoto: true, consumed: false, result: result };
     }
   }
-  var before = daily.remainingScans();
-  daily.consumeScan();
-  var consumed = daily.remainingScans() < before;
+  // 验证成功后，带云端凭据的扫描由游戏在确认时统一计次。
+  var consumed = !outcome.receipt && daily.consumeScan(false, outcome.scanDate);
   if (!encounter) {
     return { next: "unknown", consumed: consumed, result: result };
   }

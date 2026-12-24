@@ -64,6 +64,7 @@
   var photoMod = require("./src/platform/photo");
   var recognizeMod = require("./src/platform/recognize");
   var shareMod = require("./src/platform/share");
+  var friendHunt = require("./src/platform/friendHunt");
   var shareCardMod = require("./src/platform/shareCard");
   var adsMod = require("./src/platform/ads");
   var weeklyMod = require("./src/logic/weekly");
@@ -230,6 +231,7 @@
     this.overlayButtons = [];
     this.texts = [];
     this.services = servicesFactory.createServices(getWx(), { storage: OPTIONS.storage, now: OPTIONS.now });
+    this.hunt = friendHunt.createFriendHunt(getWx(), OPTIONS.scan, this.services.daily, this.services.storage);
     // Phase 6：隐私同意不需要合并，读取失败期间只记在内存，读取恢复后由存储层直接补写
     if (this.services.storage && typeof this.services.storage.registerPlainKey === "function") {
       this.services.storage.registerPlainKey(PRIVACY_KEY);
@@ -272,6 +274,7 @@
     this.setupShare();
     this.loadImages();
     this.render();
+    this.resumeHunt();
   }
 
   /** 可随转发发送的分享图文件：只有导出为临时文件的分享图才算；只有 data URL 时按没有分享图处理。 */
@@ -509,13 +512,15 @@
       scenes.pause(self.scene, nowMs());
     });
     if (typeof wx.onShow === "function") {
-      wx.onShow(function () {
+      wx.onShow(function (options) {
         if (self.screen.id === "lasso" && self.screen.pausedAt != null) {
           self.screen.start += nowMs() - self.screen.pausedAt;
           delete self.screen.pausedAt;
         }
         self.hidden = false;
         try {
+          if (self.hunt) self.hunt.receive(options, self.screen);
+          self.resumeHunt();
           self.render();
           self.ensureAnimation();
         } catch (e) {
@@ -800,7 +805,81 @@
     } else {
       this.drawButton("share-send", "发给好友/群", m, sendY, W - m * 2, btnH, "primary", { disabled: !ready });
     }
-    this.drawButton("share-save", "保存图片到相册", m, saveY, W - m * 2, btnH, "secondary", { disabled: !ready });
+    var saveW = this.hunt ? (W - m * 2 - 10) / 2 : W - m * 2;
+    this.drawButton("share-save", "保存图片到相册", m, saveY, saveW, btnH, "secondary", { disabled: !ready });
+    if (this.hunt) this.drawButton("hunt", "好友寻宝", m + saveW + 10, saveY, saveW, btnH, "secondary");
+  };
+
+  // 等玩家回到首页再展示邀请，不打断选图、捕捉或隐私确认。
+  Game.prototype.resumeHunt = function () {
+    if (!this.hunt || this.overlayOpen()) return;
+    var s = this.screen;
+    // 新邀请替换旧邀请页。已经开始选图或识别的回合仍归原邀请。
+    if (s.id !== "home" && s.id !== "hunt" &&
+        !(s.id === "scan" && s.friendCode && !this.pendingPicker)) return;
+    var code = this.hunt.takeInvite();
+    if (code) return this.openHunt(code);
+    if (s.id === "hunt") return this.refreshHunt(s);
+    if (s.id === "home") this.refreshHunt(null);
+  };
+
+  Game.prototype.openHunt = function (code) {
+    var from = this.screen.id === "hunt" ? this.screen.from : this.screen;
+    if (from.id === "scan") from = { id: "home" };
+    var s = { id: "hunt", invite: code, from: from, image: this.shareCardFilePath() };
+    this.go(s);
+    this.refreshHunt(s);
+  };
+
+  Game.prototype.refreshHunt = function (s) {
+    if (s && s.loading) return;
+    var self = this;
+    if (s) {
+      s.loading = true;
+      this.render();
+    }
+    this.hunt.status(s && s.invite, !s).then(function (result) {
+      if (s) {
+        s.loading = false;
+        s.result = result;
+      }
+      if (self.screen === s || self.screen.id === "home" || self.screen.id === "scan") self.render();
+    });
+  };
+
+  Game.prototype.renderHunt = function (s) {
+    var W = DESIGN_WIDTH, x = W / 2, m = 18, w = W - 2 * m;
+    var top = this.screenInfo.safeTop / this.scale + 30;
+    var bottom = this.designHeight - this.screenInfo.safeBottom / this.scale - 16;
+    var state = s.loading || !s.result ? "loading" : s.result.state;
+    var guest = !!s.invite;
+    var left = this.refreshRemainingScans();
+    this.drawBack("← 返回", m, top);
+    this.text("好友寻宝", x, top, 20, COLORS.text, "center", true);
+    var headline = {
+      loading: "正在查看寻宝进度…", failed: "暂时连不上好友寻宝",
+      open: "你身边藏着哪只宝贝？", join: "朋友邀你一起寻宝",
+      done: "你今天已完成这份邀请", expired: "这张邀请无效", self: "这是你自己的邀请"
+    };
+    var y = bottom - 246;
+    var creature = s.from.creature || data.getCreature(guest ? "dianche-zhi-lang" : "niu-ma");
+    this.drawCreature(creature, 44, top + 30, W - 88, Math.max(50, y - top - 52), "normal");
+    this.text(headline[state], x, y, 20, COLORS.text, "center", true);
+    var rules = guest
+      ? "用自己的次数拍照或选图，扫出任意宝贝，\n朋友就能多扫 1 次。照片不会发给朋友。"
+      : "每有一位朋友从邀请进入并扫出宝贝，\n你今天就能多扫 1 次，人数不限。";
+    this.paragraph(rules, x, y + 20, w, 14, COLORS.text, 22);
+    this.text("同一好友每天计 1 次 · 奖励北京时间零点清零", x, y + 83, 14, COLORS.muted);
+    this.text("今日可扫描 " + left + " 次 · 含好友奖励 " + this.services.daily.friendBalance() + " 次", x, y + 108, 14, COLORS.text, "center", true);
+    var action = "home", label = "回首页";
+    if (state === "open") { action = "hunt-send"; label = "发给朋友"; }
+    if (state === "join" && left) { action = "hunt-join"; label = "一起寻宝"; }
+    if (state === "join" && !left) label = "次数已用完，回首页";
+    if (state === "loading") { action = "hunt-refresh"; label = "正在连接…"; }
+    if (state === "failed") { action = "hunt-refresh"; label = "重试"; }
+    this.drawButton(action, label, m, bottom - 108, w, 52, "primary", { disabled: state === "loading" });
+    if (state === "open") this.drawButton("hunt-refresh", "刷新进度", m, bottom - 46, w, 46, "secondary");
+    else if (action === "hunt-join" || action === "hunt-refresh") this.drawButton("back", guest ? "自己玩" : "返回", m, bottom - 46, w, 46, "ghost");
   };
 
   // ---------------- 导航与流程（对照 main.ts） ----------------
@@ -817,7 +896,7 @@
       clearTimeout(this.sceneWait.timer);
       this.sceneWait = null;
     }
-    if (["recognizing", "encounter", "catch", "lasso", "success", "flee", "share", "souvenir"].indexOf(next.id) < 0) {
+    if (["recognizing", "encounter", "catch", "lasso", "success", "flee", "share", "souvenir", "hunt"].indexOf(next.id) < 0) {
       this.scene = null;
       if (this.roundPhoto) this.roundPhoto.onload = this.roundPhoto.onerror = null;
       this.roundPhoto = null;
@@ -827,6 +906,7 @@
     this.screen = next;
     this.scrollY = 0;
     this.render();
+    if (next.id === "home") this.resumeHunt();
     this.ensureAnimation();
   };
 
@@ -852,7 +932,10 @@
       var next = this.afterDialog;
       this.afterDialog = null;
       if (next) next();
-      else this.render();
+      else {
+        this.render();
+        this.resumeHunt();
+      }
       return;
     }
     if (id === "privacy-ok") {
@@ -862,10 +945,34 @@
         /* ignore */
       }
       this.render();
+      this.resumeHunt();
       return;
     }
 
     switch (id) {
+      case "hunt":
+        if (this.hunt) this.openHunt("");
+        return;
+      case "hunt-refresh":
+        if (s.id === "hunt") this.refreshHunt(s);
+        return;
+      case "hunt-send":
+      case "hunt-join": {
+        if (s.id !== "hunt" || s.loading || !s.result) return;
+        if (id === "hunt-join" && s.result.state === "join") {
+          if (!this.services.remainingScans()) return this.go({ id: "home" });
+          this.go({ id: "scan", friendCode: s.invite });
+        } else if (id === "hunt-send" && s.result.state === "open") {
+          var name = s.from.creature && s.from.creature.name;
+          var sentHunt = shareMod.shareAppMessage(getWx(), {
+            title: (name ? "我抓到了" + name + "！" : "一起寻宝吧！") + "你身边藏着哪只宝贝？",
+            imageUrl: s.image || "share-logo.jpg",
+            query: "hunt=" + s.result.code
+          });
+          if (!sentHunt.ok) this.showDialog(sentHunt.reason);
+        }
+        return;
+      }
       case "scan": // 首页扫描
         if (this.services.remainingScans() <= 0) {
           var dailyNow = daily.loadDaily();
@@ -896,14 +1003,15 @@
         this.go({ id: "album", series: "每周限定" });
         return;
       case "back":
-        if (s.id === "recognizing" || s.id === "encounter") this.go({ id: "scan" });
+        if (s.settling) return;
+        if (s.id === "recognizing" || s.id === "encounter") this.go({ id: "scan", friendCode: s.friendCode });
         else if (s.id === "scan") this.go({ id: "home" });
         else if (s.id === "album") this.go({ id: "home" });
         else if (s.id === "limited") this.go({ id: "home" });
         else if (s.id === "detail") {
           var dc = data.getCreature(s.creatureId);
           this.go({ id: "album", series: dc ? dc.series : this.albumSeries });
-        } else if (s.id === "share" || s.id === "souvenir") {
+        } else if (s.id === "share" || s.id === "souvenir" || s.id === "hunt") {
           this.go(s.from || { id: "home" });
         }
         return;
@@ -949,7 +1057,7 @@
           this.go({ id: "catch", encounter: enc });
           return;
         }
-        this.go({ id: "scan" });
+        this.go({ id: "scan", friendCode: s.friendCode });
         return;
       case "home":
         this.go({ id: "home" });
@@ -1077,16 +1185,17 @@
 
   /** 对应 main.ts startRecognize：剩余次数 <= 0 时提示并回首页 */
   Game.prototype.startRecognize = function (photo, source) {
+    var scan = this.screen;
     var check = this.services.canStartRecognize();
     if (!check.ok) {
       this.showDialog(check.message);
       this.go({ id: "home" });
       return;
     }
-    // 扣次由 handleRecognizeOutcome 按选角结果处理。
+    // 验证选角后再结算本轮扫描。
     this.recognizeToken += 1;
     var token = this.recognizeToken;
-    this.go({ id: "recognizing", source: source });
+    this.go({ id: "recognizing", source: source, friendCode: scan.friendCode });
     this.loadRoundPhoto(photo);
     this.runRecognize(photo, source, token);
   };
@@ -1097,6 +1206,8 @@
     try {
       this.scanControl = recognizeMod.createScanControl();
       this.scanControl.recentIds = this.recentIds.slice();
+      if (this.screen.friendCode) this.scanControl.friendCode = this.screen.friendCode;
+      if (this.hunt && !this.services.daily.regularScans()) this.scanControl.useFriendScan = true;
       p = this.recognizer(photo, source, this.scanControl);
     } catch (e) {
       p = { ok: false, reason: "server", message: "识别服务暂时不可用" };
@@ -1111,7 +1222,7 @@
     );
   };
 
-  /** 对应 main.ts runRecognize，扣次数与去向由 Phase 2 的 handleRecognizeOutcome 决定 */
+  /** 已取消的扫描、无效选角和清晰无匹配的照片都不提交结算。 */
   Game.prototype.finishRecognize = function (outcome, token) {
     if (token !== this.recognizeToken) return;
     this.scanControl = null;
@@ -1123,17 +1234,58 @@
       handled = { next: "error", message: "识别结果异常" };
     }
     if (handled.next === "ignored") return;
+    var receipt = outcome && outcome.receipt;
+    if (receipt && this.hunt && (handled.next === "encounter" ||
+        (handled.next === "unknown" && !handled.clearPhoto))) {
+      // 到这里已确认页面仍有效、选角可用。只在提交结算的短暂窗口内锁住返回。
+      var self = this;
+      var screen = this.screen;
+      screen.settling = true;
+      this.touch = null;
+      this.render();
+      this.hunt.confirm(receipt, outcome.scanDate).then(function (res) {
+        if (self.screen !== screen || token !== self.recognizeToken) return;
+        self.touch = null;
+        var useCredit = receipt.friendAction === "spend";
+        if (res && res.expired) {
+          outcome.huntResult = "expired";
+        } else if (useCredit && res && res.state !== "spent") {
+          outcome.reason = "balance";
+          handled = { next: "error", message: "好友奖励余额已变化" };
+        } else {
+          self.services.daily.consumeScan(useCredit, outcome.scanDate, res && res.balance);
+          if (res && res.huntResult) outcome.huntResult = res.huntResult;
+        }
+        self.showRecognizeResult(handled, outcome);
+      });
+      return;
+    }
+    this.showRecognizeResult(handled, outcome);
+  };
+
+  Game.prototype.showRecognizeResult = function (handled, outcome) {
+    var code = this.screen.friendCode;
     if (handled.next === "error") {
-      this.go({ id: "error", message: handled.message || "识别服务暂时不可用" });
+      if (this.hunt && outcome && outcome.reason === "balance") {
+        this.services.daily.setFriendBalance(0);
+        this.refreshHunt(null);
+      }
+      this.go({ id: "error", message: handled.message || "识别服务暂时不可用", friendCode: code });
       return;
     }
     if (handled.next === "unknown") {
-      this.go({ id: "unknown", clearPhoto: handled.clearPhoto });
+      this.go({ id: "unknown", clearPhoto: handled.clearPhoto, friendCode: code });
       return;
     }
     this.scene = null;
     this.recentIds = [handled.encounter.creature.id].concat(this.recentIds).slice(0, 5);
     this.go({ id: "encounter", encounter: handled.encounter, prepare: true });
+    if (code && typeof getWx().showToast === "function") {
+      var msg = outcome.huntResult === "expired" ? "已过零点，本次不计入今天" :
+        outcome.huntResult === "completed" ? "寻宝成功，朋友获得 1 次扫描" :
+        outcome.huntResult === "closed" ? "这份邀请今天已结算" : "好友寻宝进度未确认";
+      try { getWx().showToast({ title: msg, icon: "none" }); } catch (e) {}
+    }
   };
 
   // Wait for both the local image and the two embedded layers. Never re-roll
@@ -1525,7 +1677,7 @@
     var btnH = 62;
     var smallH = 54;
     var noteY = H - safeBottom - 18;
-    var rowY = noteY - 22 - smallH;
+    var rowY = noteY - (this.hunt ? 48 : 22) - smallH;
     var scanY = rowY - 12 - btnH;
     var statY = scanY - 29;
     var heroTop = top + logoH + 38;
@@ -1534,7 +1686,10 @@
     doodle.fit(ctx, this.images.star, 10, heroTop + heroH * 0.1, 40, 40);
     doodle.fit(ctx, this.images.heart, W - 50, heroTop + heroH * 0.73, 36, 36);
 
-    this.text("今日剩余扫描 " + left + " / " + this.services.freeScans + "+广告", W / 2, statY, 16, COLORS.text, "center", true);
+    var balance = this.services.daily.friendBalance();
+    var stat = this.hunt ? "今日可扫描 " + left + " 次" + (balance ? " · 含好友奖励 " + balance + " 次" : "")
+      : "今日剩余扫描 " + left + " / " + this.services.freeScans + "+广告";
+    this.text(stat, W / 2, statY, 16, COLORS.text, "center", true);
 
     var margin = 18;
     var scanLabel = left > 0 ? "扫 描" : "看视频 +1 次";
@@ -1551,7 +1706,8 @@
     this.drawButton("album", "百宝册" + (progress ? "（" + progress + "）" : ""), margin, rowY, half, smallH, "secondary");
     this.drawLimitedEntry(margin + half + gap, rowY, half, smallH);
 
-    this.text("云开发仍为占位 · 广告需流量主广告位", W / 2, noteY, 12, COLORS.muted);
+    if (this.hunt) this.drawButton("hunt", "好友寻宝", margin, rowY + smallH + 10, W - margin * 2, 46, "secondary");
+    else this.text("云开发仍为占位 · 广告需流量主广告位", W / 2, noteY, 12, COLORS.muted);
   };
 
   /** 当前时间：与每日次数、百宝册使用同一个可注入的 now */
@@ -1675,25 +1831,29 @@
     this.weeklyPage = { weekKey: info.weekKey, names: info.names.slice(), countdownText: info.countdownText };
   };
 
-  /**
-   * 本周限定倒计时：停在首页或本周限定页时定时重绘，倒计时和跨周切换不依赖用户操作。
-   * 离开这两个页面后停止；同一时间最多一个定时器。
-   */
+  // 复用倒计时刷新，停留在次数相关页面时也会在北京时间零点重绘。
   Game.prototype.scheduleWeeklyRefresh = function () {
     var self = this;
-    var id = this.screen && this.screen.id;
-    if (id !== "home" && id !== "limited") return;
-    if (this.weeklyTimer || typeof setTimeout !== "function") return;
+    function needsRefresh(id) {
+      return id === "home" || id === "limited" || (self.hunt && (id === "hunt" || id === "scan"));
+    }
+    if (this.weeklyTimer || typeof setTimeout !== "function" || !needsRefresh(this.screen.id)) return;
+    var untilMidnight = 86400000 - (this.nowMs() + 8 * 3600000) % 86400000;
     var t = setTimeout(function () {
       self.weeklyTimer = null;
-      var cur = self.screen && self.screen.id;
-      if (cur !== "home" && cur !== "limited") return;
+      var cur = self.screen.id;
+      if (self.hidden || !needsRefresh(cur)) return;
       try {
-        self.render();
+        var result = self.screen.result;
+        if (cur === "hunt" && result && result.date && result.date !== self.services.daily.today()) {
+          self.refreshHunt(self.screen);
+        } else {
+          self.render();
+        }
       } catch (e) {
         if (typeof console !== "undefined") console.warn("weekly refresh error", e);
       }
-    }, WEEKLY_REFRESH_INTERVAL_MS);
+    }, Math.min(WEEKLY_REFRESH_INTERVAL_MS, untilMidnight));
     if (t && typeof t === "object" && typeof t.unref === "function") t.unref();
     this.weeklyTimer = t;
   };
@@ -1744,6 +1904,7 @@
       "上传照片及最近遇见的最多 5 个宝贝编号供 AI 选角，不分析人脸。" +
       "使用云存储时，识别后会尝试删除临时照片，删除失败可能短暂留存。" +
       "只有主动选择保存或分享合影时，合影才会保存或分享。";
+    if (this.hunt) body += "好友寻宝按微信身份记录参与进度和奖励余额，不向朋友发送照片。";
     setFont(ctx, 13, false);
     var lines = wrapText(ctx, body, mw - pad * 2);
     var lineH = 21;
@@ -1770,12 +1931,12 @@
     var m = 18;
     var y = safeTop + 30;
     this.drawBack("← 返回", m, y);
-    this.chip("拍照识别", W - m, y);
+    this.chip(this.screen.friendCode ? "好友寻宝" : "拍照识别", W - m, y);
     y += 40;
     this.text("扫描", m, y, 22, COLORS.text, "left", true);
     y += 24;
     y += this.paragraph(
-      "拍下身边的环境，看看附近藏着哪只宝贝。",
+      this.screen.friendCode ? "扫出宝贝就完成好友寻宝。照片不会发给朋友。" : "拍下身边的环境，看看附近藏着哪只宝贝。",
       m, y, W - m * 2, 13, COLORS.muted, 20, "left"
     );
     y += 12;
@@ -1812,7 +1973,8 @@
     var H = this.designHeight;
     var top = Math.max(92, H * 0.16);
     var height = H * 0.55;
-    this.drawButton("back", "返回", 16, top - 52, 76, 40, "secondary");
+    var settling = !!this.screen.settling;
+    this.drawButton("back", "返回", 16, top - 52, 76, 40, "secondary", { disabled: settling });
     ctx.save();
     ctx.lineWidth = 3;
     var displayed = false;
@@ -1831,7 +1993,7 @@
       doodle.fit(ctx, this.images.camera, W / 2 - 68, H / 2 - 110, 136, 150);
     }
     ctx.restore();
-    this.text("识别中…", W / 2, top + height + 36, 22, COLORS.text, "center", true);
+    this.text(settling ? "正在确认次数…" : "识别中…", W / 2, top + height + 36, 22, COLORS.text, "center", true);
     this.text("附近好像有什么东西……", W / 2, top + height + 68, 14, COLORS.muted);
   };
 
@@ -1841,7 +2003,8 @@
     var cy = H / 2 - 60;
     doodle.fit(this.ctx, this.images["fangdai-long"], W / 2 - 83, cy - 188, 166, 160);
     this.text("识别失败", W / 2, cy, 22, COLORS.text, "center", true);
-    this.paragraph(message + "，请重试。\n本次不扣扫描次数。", W / 2, cy + 22, W - 48, 13, COLORS.muted, 21);
+    var hint = "，请重试。\n本次不扣扫描次数。";
+    this.paragraph(message + hint, W / 2, cy + 22, W - 48, 13, COLORS.muted, 21);
     this.drawButton("retry", "重新拍一张", 18, cy + 90, W - 36, 52, "primary");
     this.drawButton("home", "回首页", 18, cy + 152, W - 36, 50, "secondary");
   };
@@ -2379,6 +2542,9 @@
         break;
       case "share":
         this.renderShare(sc);
+        break;
+      case "hunt":
+        this.renderHunt(sc);
         break;
       case "limited":
         this.renderLimited();

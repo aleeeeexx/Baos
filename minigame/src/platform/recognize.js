@@ -107,6 +107,7 @@ function errorOutcome(status, data) {
   var err = data && typeof data === "object" ? data : {};
   if (err.error === "bad_image" || err.error === "bad_request") return fail("bad_image", "这张照片无法识别，请换一张");
   if (err.error === "model_timeout" || status === 504) return fail("timeout", "识别超时了");
+  if (err.error === "friend_balance_empty") return fail("balance", "好友奖励余额已变化");
   if (err.error === "wechat_required") return fail("server", "微信身份校验失败（403）");
   if (err.error === "model_busy") return fail("server", "识别服务有点忙");
   return fail("server", "识别服务暂时不可用");
@@ -274,14 +275,47 @@ function callDirect(wxObj, bytes, cfg, timeoutMs, control) {
       resolve(value);
     }
     control.stop = function () { done(cancelled()); };
+    var data = { photo: parts.join(""), recentIds: control.recentIds || [] };
+    if (control.friendCode) data.friendCode = control.friendCode;
+    if (control.useFriendScan) data.useFriendScan = true;
     cloudCall(wxObj.cloud, "callFunction", {
-      name: "scan", config: { env: cfg.cloudEnv }, data: { photo: parts.join(""), recentIds: control.recentIds || [] }
+      name: "scan", config: { env: cfg.cloudEnv }, data: data
     }).then(function (res) {
-      done(outcomeFromResponse(200, res && res.result));
+      if (settled || control.cancelled) return;
+      var outcome = outcomeFromResponse(200, res && res.result);
+      if (!outcome.ok || (!data.useFriendScan && !data.friendCode)) return done(outcome);
+      var body = res.result;
+      if (data.friendCode) outcome.huntResult = body.huntResult;
+      if (typeof body.scanDate === "string") outcome.scanDate = body.scanDate;
+      var result = outcome.result;
+      var billable = typeof result.creatureId === "string" ||
+        (result.creatureId === null && result.environment === "无法判断");
+      if (!billable) return done(outcome);
+      var validId = function (id) { return typeof id === "string" && /^[a-f0-9]{32}$/.test(id); };
+      if (data.useFriendScan) {
+        if (!validId(body.friendCredit) || !validId(body.spendId) || !outcome.scanDate) {
+          return done(fail("balance", "无法确认好友奖励"));
+        }
+        outcome.receipt = { friendAction: "spend", credit: body.friendCredit, spendId: body.spendId };
+      } else if (validId(body.spendId) && outcome.scanDate) {
+        outcome.receipt = { friendAction: "confirm", spendId: body.spendId };
+      }
+      // The game validates the encounter and checks cancellation before confirming.
+      done(outcome);
     }, function (err) {
       done(directCallFailure(err));
     });
   });
+}
+
+// Same authenticated cloud environment as the photo scan, without sending a photo.
+function friendStatus(wxObj, cfg, data, timeoutMs) {
+  return withTimeout(cloudCall(wxObj.cloud, "callFunction", {
+    name: "scan", config: { env: cfg.cloudEnv }, data: data
+  }), timeoutMs || 6000).then(function (res) {
+    if (!res || !res.result || res.result.statusCode !== 200) return null;
+    return res.result;
+  }, function () { return null; });
 }
 
 function withTimeout(promise, timeoutMs) {
@@ -577,4 +611,5 @@ module.exports = {
   outcomeFromResponse: outcomeFromResponse,
   createRecognizer: createRecognizer,
   createScanControl: createScanControl,
+  friendStatus: friendStatus,
 };
