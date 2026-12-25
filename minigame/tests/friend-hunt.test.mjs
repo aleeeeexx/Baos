@@ -12,21 +12,25 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 function setup(beforeModel) {
   const records = new Map();
   const cards = {
-    async add({ data }) {
-      if (records.has(data._id)) throw new Error("duplicate");
-      records.set(data._id, { ...data });
-    },
-    where(filter) {
-      const match = () => [...records.values()].filter(row =>
-        Object.entries(filter).every(([key, value]) => row[key] === value));
+    from(table) {
+      assert.equal(table, "friend_hunts");
+      let filter = {}, patch, options, limit;
       return {
-        limit() { return this; },
-        async count() { return { total: match().length }; },
-        async get() { return { data: match().map(row => ({ ...row })) }; },
-        async update({ data }) {
-          const rows = match();
-          rows.forEach(row => Object.assign(row, data));
-          return { stats: { updated: rows.length } };
+        async insert(data) {
+          if (records.has(data.id)) return { error: { code: "23505" } };
+          records.set(data.id, { ...data });
+          return { error: null };
+        },
+        select(fields, opts) { options = opts; return this; },
+        match(values) { filter = values; return this; },
+        limit(size) { limit = size; return this; },
+        update(values) { patch = values; return this; },
+        then(resolve) {
+          const rows = [...records.values()].filter(row =>
+            Object.entries(filter).every(([key, value]) => row[key] === value));
+          if (patch) rows.forEach(row => Object.assign(row, patch));
+          resolve({ error: null, data: rows.slice(0, limit).map(row => ({ ...row })),
+            count: options?.count === "exact" ? rows.length : null });
         }
       };
     }
@@ -36,13 +40,8 @@ function setup(beforeModel) {
     requests.push({ id, event });
     return cloud.main(event, {}, {
       env: { SCAN_DIRECT_APPID: "app", VL_API_KEY: "fake" },
-      cloud: {
-        getWXContext: () => ({ OPENID: id, APPID: app }),
-        database: () => ({ collection(name) {
-          assert.equal(name, "friend_hunts");
-          return cards;
-        } })
-      },
+      cloud: { getWXContext: () => ({ OPENID: id, APPID: app }) },
+      huntDb: cards,
       fetch: async () => {
         if (beforeModel) await beforeModel(id);
         return Response.json({ choices: [{ message: { content: JSON.stringify(model) } }] });
@@ -156,7 +155,7 @@ test("同一奖励仅本人能用，并发消费和重复提交不会扣掉下�
 
 test("云端记录异常不会丢掉已识别的宝贝", async () => {
   const { call, cards } = setup();
-  cards.where = () => { throw new Error("private db error"); };
+  cards.from = () => { throw new Error("private db error"); };
   assert.deepEqual(await call("db", host()), { statusCode: 503, error: "hunt_unavailable" });
   const result = await call("db", { photo, recentIds: [], friendCode: "a".repeat(32) });
   assert.equal(result.creatureId, "niu-ma");
@@ -694,11 +693,15 @@ test("已扣次但发奖时断网，重启后仅补原凭据，邀请奖励只�
   const { code } = await call("restart-guest", host());
   const { code: invite } = await call("restart-host", host());
   await deliver(call, "restart-helper", { ...input, friendCode: code });
-  const original = cards.where;
+  const original = cards.from;
   let offline = true;
-  cards.where = function (filter) {
-    const q = original(filter);
-    if (offline && filter.state === "opened") q.update = async () => { throw new Error("database interrupted"); };
+  cards.from = function (table) {
+    const q = original(table);
+    const update = q.update;
+    q.update = function (values) {
+      if (offline && values.state === "earned") throw new Error("database interrupted");
+      return update.call(q, values);
+    };
     return q;
   };
   const a = player("restart-guest", {}, { getLaunchOptionsSync: () => ({ query: { hunt: invite } }) });

@@ -89,7 +89,7 @@ async function main(event, context, deps) {
   event = event || {};
   var env = deps.env || process.env;
   if (env.SCAN_DIRECT_APPID) {
-    return require("./direct").scan(event, deps.cloud || getCloud(), env, deps.fetch);
+    return require("./direct").scan(event, deps.cloud || getCloud(), env, deps.fetch, deps.huntDb);
   }
   var log = deps.log || function () {};
   var rawFileID = typeof event.fileID === "string" && event.fileID ? event.fileID : "";

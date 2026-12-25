@@ -29,7 +29,7 @@
 
 连续打开不同好友的邀请时，以最近打开并确认参加的邀请为准。正在选图、识别或捕捉时，新邀请留到回首页后展示。识别结果返回前退出不会扣次或发奖。收到有效结果后短暂显示「正在确认次数…」，断网时保留识别结果，当日重连后再次同步时自动核对，照片不会重复发送。云端开始识别后跨过北京时间零点，本轮不会扣除新一天的次数或占用新一天的邀请奖励。
 
-启用前见[云端集合和发布顺序](../cloudfunctions/README.md#好友寻宝)。浏览器、本地 HTTP 和旧版云存储模式没有微信直传身份校验，不展示该入口。
+启用前见[PostgreSQL 建表和发布顺序](../cloudfunctions/README.md#好友寻宝)。浏览器、本地 HTTP 和旧版云存储模式没有微信直传身份校验，不展示该入口。
 
 ## 脚本上传线上体验版
 
@@ -45,7 +45,7 @@
 
    其他环境需要按后端类型配置。旧版云存储模式请取消设置 `BAOS_WECHAT_DIRECT_PHOTO`。设置 `BAOS_WECHAT_CLOUD_ENV` 为已部署 `scan` 的微信云环境 ID，或者设置 `BAOS_WECHAT_SCAN_URL` 为已添加到微信后台请求合法域名的 HTTPS 扫描接口完整地址。云函数部署见 [cloudfunctions/README.md](../cloudfunctions/README.md)。
 3. 在 `minigame/` 运行 `npm install`，再执行 `npm run release:check`。本地预检查无需上传密钥，实际预览和上传均需要。
-4. `npm run release:preview -- 0.1.0` 可生成开发预览码。要给体验成员扫码，执行 `npm run release:upload -- 0.1.0 "首轮真机体验"`，然后在微信后台「版本管理」找到上传的开发版，设为体验版并获取二维码。
+4. `npm run release:preview -- 0.1.3` 可生成开发预览码。要给体验成员扫码，执行 `npm run release:upload -- 0.1.3 "好友寻宝体验"`，然后在微信后台「版本管理」找到上传的开发版，设为体验版并获取二维码。
 
 默认上传机器人为 1，可通过 `BAOS_WECHAT_CI_ROBOT` 指定另一编号。如果该机器人已有开发版，先核对是否会更新正在使用的体验版。
 

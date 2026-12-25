@@ -6,12 +6,12 @@ const recent = new Map();
 let nextSweep = 0;
 
 // One warm instance can process concurrent calls. Never trust event-supplied identity.
-async function scan(event, cloud, env, fetchImpl) {
+async function scan(event, cloud, env, fetchImpl, huntDb) {
   const user = cloud.getWXContext();
   if (!user || !user.OPENID || user.APPID !== env.SCAN_DIRECT_APPID) {
     return { statusCode: 403, error: "wechat_required" };
   }
-  if (event.friendAction !== undefined) return friendHunt.status(event, cloud, user);
+  if (event.friendAction !== undefined) return friendHunt.status(event, huntDb, user);
   const photo = event.photo;
   if (typeof photo !== "string" || !photo.length || photo.length > 983040 ||
       photo.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(photo)) {
@@ -32,7 +32,7 @@ async function scan(event, cloud, env, fetchImpl) {
   try {
     const date = friendHunt.today(now);
     if (wait) await new Promise(resolve => setTimeout(resolve, wait));
-    const credit = event.useFriendScan === true ? await friendHunt.nextCredit(cloud, user, date) : null;
+    const credit = event.useFriendScan === true ? await friendHunt.nextCredit(huntDb, user, date) : null;
     if (event.useFriendScan === true && !credit) return { statusCode: 409, error: "friend_balance_empty" };
     const out = await core.recognizeImage(Buffer.from(photo, "base64"), { env, fetch: fetchImpl, recentIds: event.recentIds });
     const result = Object.assign({ statusCode: out.status }, out.body);
@@ -41,7 +41,7 @@ async function scan(event, cloud, env, fetchImpl) {
     if (credit || event.friendCode) result.scanDate = date;
     if ((credit && (encounter || blurry)) || (event.friendCode && encounter)) {
       try {
-        const receipt = await friendHunt.prepare(cloud, user, date, credit, encounter && event.friendCode);
+        const receipt = await friendHunt.prepare(huntDb, user, date, credit, encounter && event.friendCode);
         Object.assign(result, receipt);
       } catch {
         if (credit) return { statusCode: 503, error: "hunt_unavailable" };
